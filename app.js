@@ -20,7 +20,7 @@ function logo(t, cls = '') {
   return '<div class="logo ' + cls + '"><picture><source media="(prefers-color-scheme: dark)" srcset="' + logoURL(t, 'bgd') + '"><img src="' + logoURL(t) + '" alt="" onerror="this.closest(\'.logo\').classList.add(\'nologo\');this.closest(\'picture\').replaceWith(document.createTextNode(\'' + initials(t?.name) + '\'))"></picture></div>';
 }
 const rank = () => { if (!M._rank) { M._rank = new Map([...M.teams].sort((x, y) => y.r - x.r).map((t, i) => [t.id, i + 1])); } return M._rank; };
-const confName = (s) => String(s || '').split('-').map((w) => (w.length <= 4 && !/\d/.test(w) && !['big', 'east', 'west', 'sun', 'belt', 'mid', 'ivy', 'mvc'].includes(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1))).join(' ');
+const confName = (s) => String(s || '').split('-').map((w) => (w.length <= 4 && !/\d/.test(w) && !['big', 'ten', 'east', 'west', 'sun', 'belt', 'mid', 'ivy', 'sky', 'pac', 'coast'].includes(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1))).join(' ');
 const rec = (t) => (t.w ?? 0) + '-' + (t.l ?? 0);
 const siteLabel = () => (S.site === 'neutral' ? 'Neutral site' : team(S.site === 'a' ? S.a : S.b).name + ' home');
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), 1600); }
