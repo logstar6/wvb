@@ -1,0 +1,393 @@
+import { loadModel, price, lineup, american, expit } from './engine.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pct = (p, d = 1) => (p * 100).toFixed(d) + '%';
+const sgn = (x, d = 1) => (x >= 0 ? '+' : '−') + Math.abs(x).toFixed(d);
+const CA = 'var(--a)', CB = 'var(--b)';
+let M = null;
+const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('wvb.' + k)) ?? d; } catch { return d; } }, set: (k, v) => localStorage.setItem('wvb.' + k, JSON.stringify(v)) };
+const S = { tab: 'match', a: null, b: null, site: 'neutral', side: 'a', ov: LS.get('ov', {}), tot: null, spr: null, ml: ['', ''], bracket: null };
+const save = () => { LS.set('ov', S.ov); LS.set('sel', { a: S.a, b: S.b, site: S.site }); };
+const ovOf = (tid) => S.ov[tid] || {};
+const nEdits = (tid) => Object.keys(ovOf(tid)).length;
+
+// ---------- helpers ----------
+const team = (id) => M.team(id);
+const logoURL = (t, v = 'bgl') => t?.seo ? 'https://www.ncaa.com/sites/default/files/images/logos/schools/' + v + '/' + t.seo + '.svg' : '';
+const initials = (n) => String(n || '?').replace(/[^A-Za-z& ]/g, '').split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 3).toUpperCase();
+function logo(t, cls = '') {
+  return '<div class="logo ' + cls + '"><picture><source media="(prefers-color-scheme: dark)" srcset="' + logoURL(t, 'bgd') + '"><img src="' + logoURL(t) + '" alt="" onerror="this.closest(\'.logo\').classList.add(\'nologo\');this.closest(\'picture\').replaceWith(document.createTextNode(\'' + initials(t?.name) + '\'))"></picture></div>';
+}
+const rank = () => { if (!M._rank) { M._rank = new Map([...M.teams].sort((x, y) => y.r - x.r).map((t, i) => [t.id, i + 1])); } return M._rank; };
+const confName = (s) => String(s || '').split('-').map((w) => (w.length <= 4 && !/\d/.test(w) && !['big', 'east', 'west', 'sun', 'belt', 'mid', 'ivy', 'mvc'].includes(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1))).join(' ');
+const rec = (t) => (t.w ?? 0) + '-' + (t.l ?? 0);
+const siteLabel = () => (S.site === 'neutral' ? 'Neutral site' : team(S.site === 'a' ? S.a : S.b).name + ' home');
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), 1600); }
+const haptic = () => { try { navigator.vibrate && navigator.vibrate(8); } catch {} };
+const cur = () => price(M, S.a, S.b, S.site, ovOf(S.a), ovOf(S.b));
+const dflt = () => price(M, S.a, S.b, S.site, {}, {});
+
+// ---------- sheet ----------
+function openSheet(html, onMount) {
+  $('#sheet-body').innerHTML = html; $('#sheet').classList.add('open'); $('#sheet').setAttribute('aria-hidden', 'false');
+  $('#sheet-body').scrollTop = 0; onMount && onMount($('#sheet-body'));
+}
+function closeSheet() { $('#sheet').classList.remove('open'); $('#sheet').setAttribute('aria-hidden', 'true'); }
+$('#sheet .sheet-bg').addEventListener('click', closeSheet);
+(() => { // swipe down to close
+  const c = $('#sheet .sheet-card'); let y0 = null, dy = 0;
+  c.addEventListener('touchstart', (e) => { if ($('#sheet-body').scrollTop <= 0) { y0 = e.touches[0].clientY; dy = 0; } }, { passive: true });
+  c.addEventListener('touchmove', (e) => { if (y0 == null) return; dy = e.touches[0].clientY - y0; if (dy > 0) { c.style.transition = 'none'; c.style.transform = 'translateY(' + dy + 'px)'; } }, { passive: true });
+  c.addEventListener('touchend', () => { c.style.transition = ''; c.style.transform = ''; if (y0 != null && dy > 110) closeSheet(); y0 = null; });
+})();
+
+function pickTeam(which) {
+  const alive = bracketAlive();
+  const all = [...M.teams].sort((x, y) => y.r - x.r);
+  const rowHtml = (t) => '<button class="li" data-id="' + t.id + '" data-q="' + esc((t.name + ' ' + t.full + ' ' + t.conf).toLowerCase()) + '">' + logo(t, 'sm') +
+    '<div class="k" style="text-align:left"><div style="font-weight:600">' + esc(t.name) + '</div><div class="tiny">' + esc(confName(t.conf)) + ' · ' + rec(t) + '</div></div><div class="v">#' + rank().get(t.id) + '<small>rating</small></div></button>';
+  openSheet('<h3>Choose ' + (which === 'a' ? 'first' : 'second') + ' team</h3><input class="search" placeholder="Search teams or conferences" autocomplete="off">' +
+    (alive.length ? '<div class="sec">Still alive — NCAA tournament</div><div class="list al">' + alive.map((id) => rowHtml(team(id))).join('') + '</div>' : '') +
+    '<div class="sec">All teams · by model rating</div><div class="list all">' + all.map(rowHtml).join('') + '</div>', (b) => {
+    const inp = $('.search', b);
+    inp.addEventListener('input', () => { const q = inp.value.trim().toLowerCase(); b.querySelectorAll('.li').forEach((li) => { li.style.display = !q || li.dataset.q.includes(q) ? '' : 'none'; }); });
+    b.addEventListener('click', (e) => {
+      const li = e.target.closest('.li'); if (!li) return; const id = +li.dataset.id;
+      if (which === 'a') { if (id === S.b) S.b = S.a; S.a = id; } else { if (id === S.a) S.a = S.b; S.b = id; }
+      S.tot = S.spr = null; save(); closeSheet(); haptic(); render();
+    });
+  });
+}
+
+// ---------- bracket ----------
+function bracketGames() { return M.bracket?.games || []; }
+const idByName = (n) => { const t = M.teams.find((x) => x.name === n); return t ? t.id : null; };
+function bracketAlive() {
+  const g = bracketGames(); if (!g.length) return [];
+  const out = new Set(); const lost = new Set();
+  g.forEach((x) => x.teams.forEach((t) => { if (x.state === 'F' && !t.win) lost.add(t.name); }));
+  g.forEach((x) => x.teams.forEach((t) => { if (!lost.has(t.name)) out.add(t.name); }));
+  return [...out].map(idByName).filter(Boolean).sort((x, y) => team(y).r - team(x).r);
+}
+function hostFor(pos) {    // regional host = seed-1 team among the third-round games feeding this quarterfinal (or the quarterfinal itself)
+  const g = bracketGames(); const q = pos >= 400 && pos < 500 ? pos : pos >= 300 && pos < 400 ? g.find((x) => x.pos === pos)?.to : null;
+  if (!q) return null;
+  const feeders = g.filter((x) => x.to === q);
+  for (const f of feeders) for (const t of f.teams) if (t.seed === 1) return idByName(t.name);
+  return null;
+}
+function upcoming() {
+  return bracketGames().filter((x) => x.state !== 'F' && x.teams.length === 2).map((x) => {
+    const [t1, t2] = x.teams.map((t) => idByName(t.name)); const h = hostFor(x.pos);
+    const a = h === t2 ? t2 : t1, b = a === t1 ? t2 : t1;
+    return { a, b, site: h && (h === a) ? 'a' : 'neutral', date: x.date, pos: x.pos };
+  }).filter((x) => x.a && x.b).sort((x, y) => x.date.localeCompare(y.date) || x.pos - y.pos);
+}
+const roundName = (pos) => (pos < 400 ? 'Regional semi' : pos < 500 ? 'Regional final' : pos < 600 ? 'Semifinal' : 'Final');
+const dshort = (d) => { const [m, dd] = d.split('/'); return ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m] + ' ' + +dd; };
+
+// ---------- charts ----------
+function scoreChart(s, A, B) {
+  const W = 340, H = 170, labs = ['3-0', '3-1', '3-2', '2-3', '1-3', '0-3'], mx = Math.max(...s) * 1.18, bw = 40, gap = (W - 6 * bw) / 7;
+  let g = '';
+  s.forEach((v, i) => {
+    const h = (v / mx) * (H - 44), x = gap + i * (bw + gap), y = H - 24 - h, col = i < 3 ? CA : CB;
+    g += '<rect class="grow-bar" style="animation-delay:' + i * 40 + 'ms" x="' + x + '" y="' + y + '" width="' + bw + '" height="' + h + '" rx="7" fill="' + col + '" opacity="' + (i === 2 || i === 3 ? .7 : 1) + '"/>' +
+      '<text class="val" x="' + (x + bw / 2) + '" y="' + (y - 6) + '" text-anchor="middle">' + Math.round(v * 100) + '%</text>' +
+      '<text x="' + (x + bw / 2) + '" y="' + (H - 6) + '" text-anchor="middle" style="font-weight:600">' + labs[i] + '</text>';
+  });
+  return '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '">' + g + '</svg><div class="row tiny" style="justify-content:space-between;margin-top:4px"><span><span class="dot" style="background:' + CA + '"></span> ' + esc(A) + ' wins</span><span>' + esc(B) + ' wins <span class="dot" style="background:' + CB + '"></span></span></div>';
+}
+function pmfChart(id, xs, ps, lineX, leftCol, rightCol) {      // area pmf with split at lineX (x.5)
+  const W = 340, H = 140, x0 = xs[0], x1 = xs[xs.length - 1], mx = Math.max(...ps) * 1.1;
+  const X = (x) => 6 + ((x - x0) / (x1 - x0)) * (W - 12), Y = (p) => H - 22 - (p / mx) * (H - 34);
+  let L = '', R = '';
+  xs.forEach((x, i) => { const bx = X(x - .5), bw = Math.max(X(x + .5) - X(x - .5) - .6, .8), y = Y(ps[i]); const r = '<rect x="' + bx.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(2) + '" height="' + (H - 22 - y).toFixed(1) + '"/>'; if (x > lineX) R += r; else L += r; });
+  const ticks = []; const step = (x1 - x0) > 120 ? 30 : (x1 - x0) > 50 ? 10 : 5; for (let t = Math.ceil(x0 / step) * step; t <= x1; t += step) ticks.push(t);
+  return '<svg class="chart" id="' + id + '" viewBox="0 0 ' + W + ' ' + H + '"><g class="L" fill="' + leftCol + '" opacity=".55">' + L + '</g><g class="R" fill="' + rightCol + '">' + R + '</g>' +
+    '<line class="mk" x1="' + X(lineX) + '" x2="' + X(lineX) + '" y1="6" y2="' + (H - 20) + '" stroke="var(--tx)" stroke-width="2" stroke-dasharray="4 3"/>' +
+    ticks.map((t) => '<text x="' + X(t) + '" y="' + (H - 4) + '" text-anchor="middle">' + t + '</text>').join('') + '</svg>';
+}
+function updatePmf(svg, xs, lineX) {
+  const W = 340, x0 = xs[0], x1 = xs[xs.length - 1], X = (x) => 6 + ((x - x0) / (x1 - x0)) * (W - 12);
+  const L = svg.querySelector('.L'), R = svg.querySelector('.R'); const all = [...L.children, ...R.children];
+  all.sort((p, q) => +p.getAttribute('x') - +q.getAttribute('x'));
+  all.forEach((r, i) => (xs[i] > lineX ? R : L).appendChild(r));
+  const mk = svg.querySelector('.mk'); mk.setAttribute('x1', X(lineX)); mk.setAttribute('x2', X(lineX));
+}
+function lineChart(series, opts = {}) {   // series: [{pts:[[x,y]], col, dots, w}]
+  const W = 340, H = opts.h || 170, all = series.flatMap((s) => s.pts); if (!all.length) return '';
+  const xa = all.map((p) => p[0]), ya = all.map((p) => p[1]);
+  const x0 = opts.x0 ?? Math.min(...xa), x1 = opts.x1 ?? Math.max(...xa), y0 = opts.y0 ?? Math.min(...ya), y1 = opts.y1 ?? Math.max(...ya);
+  const X = (x) => 30 + ((x - x0) / (x1 - x0 || 1)) * (W - 40), Y = (y) => H - 20 - ((y - y0) / (y1 - y0 || 1)) * (H - 32);
+  let g = '';
+  (opts.hlines || []).forEach((h) => (g += '<line x1="30" x2="' + (W - 10) + '" y1="' + Y(h.y) + '" y2="' + Y(h.y) + '" stroke="var(--sep)" stroke-width="1" ' + (h.dash ? 'stroke-dasharray="3 3"' : '') + '/><text x="26" y="' + (Y(h.y) + 4) + '" text-anchor="end">' + h.label + '</text>'));
+  (opts.diag ? ['<line x1="' + X(x0) + '" y1="' + Y(x0) + '" x2="' + X(x1) + '" y2="' + Y(x1) + '" stroke="var(--tx3)" stroke-dasharray="4 3"/>'] : []).forEach((d) => (g += d));
+  series.forEach((s) => {
+    if (s.dots) s.pts.forEach((p) => (g += '<circle cx="' + X(p[0]).toFixed(1) + '" cy="' + Y(p[1]).toFixed(1) + '" r="' + (s.r || 3) + '" fill="' + s.col + '" opacity="' + (s.op ?? .45) + '"/>'));
+    if (s.line && s.pts.length > 1) g += '<path d="' + s.pts.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('') + '" fill="none" stroke="' + s.col + '" stroke-width="' + (s.w || 3) + '" stroke-linejoin="round" stroke-linecap="round"/>';
+  });
+  (opts.xlabels || []).forEach((l) => (g += '<text x="' + X(l.x) + '" y="' + (H - 4) + '" text-anchor="middle">' + l.t + '</text>'));
+  return '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '">' + g + '</svg>';
+}
+
+// ---------- MATCH ----------
+function renderMatch(v) {
+  const A = team(S.a), B = team(S.b), r = cur(), s = r.score, pA = r.pA, pB = 1 - pA, d0 = dflt();
+  const up = upcoming();
+  const edits = nEdits(S.a) + nEdits(S.b);
+  const flags = [...r.la.rows.filter((x) => x.flag === 'out').map((x) => [A, x]), ...r.lb.rows.filter((x) => x.flag === 'out').map((x) => [B, x])];
+  const ml = S.ml;
+  const mlA = parseFloat(ml[0]), mlB = parseFloat(ml[1]);
+  const imp = (o) => (o > 0 ? 100 / (o + 100) : -o / (-o + 100));
+  let mkt = '';
+  if (isFinite(mlA) && isFinite(mlB) && mlA && mlB && Math.abs(mlA) >= 100 && Math.abs(mlB) >= 100) {
+    const ia = imp(mlA), ib = imp(mlB), nv = ia / (ia + ib), dec = (o) => (o > 0 ? 1 + o / 100 : 1 + 100 / -o), evA = pA * dec(mlA) - 1, evB = pB * dec(mlB) - 1;
+    mkt = '<div class="list"><div class="li"><div class="k">Market (no-vig)</div><div class="v">' + pct(nv) + ' / ' + pct(1 - nv) + '</div></div>' +
+      '<div class="li"><div class="k">Model</div><div class="v">' + pct(pA) + ' / ' + pct(pB) + '</div></div>' +
+      '<div class="li"><div class="k">Expected return per $1</div><div class="v"><span class="pill ' + (evA > 0 ? 'pg' : 'pr') + '">' + esc(A.name) + ' ' + sgn(evA * 100) + '%</span> <span class="pill ' + (evB > 0 ? 'pg' : 'pr') + '">' + esc(B.name) + ' ' + sgn(evB * 100) + '%</span></div></div></div>';
+  }
+  // total & spread ranges
+  const tx = [], tp = []; let c = 0; for (let j = 0; j < r.tot.length; j++) { c += r.tot[j]; if (c > .003 && c < .997) { tx.push(r.t0 + j); tp.push(r.tot[j]); } }
+  if (S.tot == null || S.tot < tx[0] || S.tot > tx[tx.length - 1]) S.tot = r.med;
+  const mx_ = [], mp = []; c = 0; for (let j = 0; j < r.mar.length; j++) { c += r.mar[j]; if (c > .004 && c < .996) { mx_.push(j - r.moff); mp.push(r.mar[j]); } }
+  if (S.spr == null || S.spr < mx_[0] || S.spr > mx_[mx_.length - 1]) S.spr = Math.round(r.meanM);
+  const dl = pA - d0.pA;
+  v.innerHTML =
+    '<h1>Matchup</h1>' +
+    (up.length ? '<div class="chips">' + up.map((u, i) => '<button class="chip' + (u.a === S.a && u.b === S.b ? ' on' : '') + '" data-up="' + i + '"><small>' + dshort(u.date) + '</small>' + esc(team(u.a).name) + ' v ' + esc(team(u.b).name) + '</button>').join('') + '</div>' : '') +
+    '<div class="teams"><button class="tpick" data-pick="a"><div class="bar" style="background:' + CA + '"></div>' + logo(A) + '<div class="nm">' + esc(A.name) + '</div><div class="meta">' + rec(A) + ' · #' + rank().get(A.id) + '</div></button>' +
+    '<button class="swap" id="swap" aria-label="swap"><svg viewBox="0 0 24 24"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg></button>' +
+    '<button class="tpick" data-pick="b"><div class="bar" style="background:' + CB + '"></div>' + logo(B) + '<div class="nm">' + esc(B.name) + '</div><div class="meta">' + rec(B) + ' · #' + rank().get(B.id) + '</div></button></div>' +
+    '<div class="seg" id="site"><button data-s="a" class="' + (S.site === 'a' ? 'on' : '') + '">@ ' + esc(A.name) + '</button><button data-s="neutral" class="' + (S.site === 'neutral' ? 'on' : '') + '">Neutral</button><button data-s="b" class="' + (S.site === 'b' ? 'on' : '') + '">@ ' + esc(B.name) + '</button></div>' +
+    '<div class="card hero"><div class="pcts"><div><div class="big" style="color:' + CA + '">' + pct(pA, 1) + '</div><div class="odds">' + american(pA) + '</div></div><div style="text-align:right"><div class="big" style="color:' + CB + '">' + pct(pB, 1) + '</div><div class="odds">' + american(pB) + '</div></div></div>' +
+    '<div class="split"><div style="width:' + pA * 100 + '%;background:' + CA + '"></div><div style="width:' + pB * 100 + '%;background:' + CB + '"></div></div>' +
+    '<div class="lbl"><span>' + esc(A.name) + '</span><span class="tiny">win probability</span><span>' + esc(B.name) + '</span></div>' +
+    '<div class="kv"><span>Expected share of points</span><span>' + pct(r.share) + ' – ' + pct(1 - r.share) + '</span></div>' +
+    (edits ? '<div class="kv"><span>Your lineup edits</span><span class="' + (dl >= 0 ? 'win' : '') + '" style="color:' + (dl >= 0 ? 'var(--green)' : 'var(--red)') + '">' + sgn(dl * 100) + ' pts for ' + esc(A.name) + '</span></div>' : '') + '</div>' +
+    (flags.length ? '<button class="card row" id="goL" style="width:100%;text-align:left"><span class="pill pr">' + flags.length + ' assumed out</span><span class="grow sub">' + flags.map(([t, x]) => esc(x.ln) + ' (' + esc(t.name) + ')').join(', ') + '</span><span class="sub">›</span></button>' : '') +
+    '<h2>Final score</h2><div class="card">' + scoreChart(s, A.name, B.name) + '</div>' +
+    '<h2>Sets</h2><div class="list">' +
+    mrow(A.name + ' −1.5 sets', s[0] + s[1], 'a', 'wins 3-0 or 3-1') + mrow(B.name + ' +1.5 sets', 1 - s[0] - s[1], 'b', 'wins or loses 2-3') +
+    mrow(A.name + ' −2.5 sets', s[0], 'a', 'sweep') + mrow(B.name + ' −1.5 sets', s[4] + s[5], 'b', 'wins 3-0 or 3-1') +
+    mrow('Over 3.5 sets', 1 - s[0] - s[5], '', '4 or 5 sets') + mrow('Over 4.5 sets', s[2] + s[3], '', 'goes 5') + '</div>' +
+    '<h2>Total points</h2><div class="card">' + pmfChart('totc', tx, tp, S.tot + .5, 'var(--tx3)', 'var(--green)') +
+    '<div class="linebig" id="totl"></div><input class="slider" id="tots" type="range" min="' + tx[0] + '" max="' + tx[tx.length - 1] + '" step="1" value="' + S.tot + '">' +
+    '<div class="ou"><div><b id="toto"></b><span id="totoo"></span></div><div><b id="totu"></b><span id="totuo"></span></div></div><div class="note">Median ' + r.med + ' · mean ' + r.meanT.toFixed(0) + ' · drag to set the line</div></div>' +
+    '<h2>Point spread</h2><div class="card">' + pmfChart('sprc', mx_, mp, S.spr + .5, CB, CA) +
+    '<div class="linebig" id="sprl"></div><input class="slider" id="sprs" type="range" min="' + mx_[0] + '" max="' + mx_[mx_.length - 1] + '" step="1" value="' + S.spr + '">' +
+    '<div class="ou"><div><b id="spra" style="color:' + CA + '"></b><span id="spraa"></span></div><div><b id="sprb" style="color:' + CB + '"></b><span id="sprbb"></span></div></div>' +
+    '<div class="note">Mean margin ' + esc(A.name) + ' ' + sgn(r.meanM) + '. Known bias: favourites cover about 3 points less often than shown.</div></div>' +
+    '<h2>Versus a book</h2><div class="card"><div class="ml"><input id="mlA" inputmode="numeric" placeholder="' + esc(A.name) + ' ML" value="' + esc(ml[0]) + '"><input id="mlB" inputmode="numeric" placeholder="' + esc(B.name) + ' ML" value="' + esc(ml[1]) + '"></div>' + (mkt || '<div class="note">Enter both moneylines (e.g. −240 and +190) to see the edge.</div>') + '</div>' +
+    '<details class="inp"><summary>Model inputs ›</summary><div class="list">' +
+    kv('Rating ' + A.name, sgn(A.r, 3)) + kv('Rating ' + B.name, sgn(B.r, 3)) + kv('Home court', sgn(r.hfa, 3)) + kv('Style nudge', sgn(r.nudge, 3)) +
+    kv('Lineup vs average ' + A.name, sgn(r.la.adj, 3)) + kv('Lineup vs average ' + B.name, sgn(r.lb.adj, 3)) + kv('Uncertainty (sd)', Math.sqrt(r.var).toFixed(3)) + kv('Site', siteLabel()) + '</div></details>';
+  function updTot() {
+    const L = +$('#tots').value; S.tot = L; const o = r.overT(L + .5);
+    $('#totl').textContent = 'Line ' + (L + .5); $('#toto').textContent = pct(o); $('#totoo').textContent = 'Over · ' + american(o); $('#totu').textContent = pct(1 - o); $('#totuo').textContent = 'Under · ' + american(1 - o);
+    updatePmf($('#totc'), tx, L + .5);
+  }
+  function updSpr() {
+    const L = +$('#sprs').value; S.spr = L; const pa = r.coverA(L + .5), line = L + .5;
+    $('#sprl').textContent = A.name + ' ' + (line > 0 ? '−' : '+') + Math.abs(line) + '  /  ' + B.name + ' ' + (line > 0 ? '+' : '−') + Math.abs(line);
+    $('#spra').textContent = pct(pa); $('#spraa').textContent = A.name + ' covers · ' + american(pa); $('#sprb').textContent = pct(1 - pa); $('#sprbb').textContent = B.name + ' covers · ' + american(1 - pa);
+    updatePmf($('#sprc'), mx_, line);
+  }
+  updTot(); updSpr();
+  $('#tots').addEventListener('input', updTot); $('#sprs').addEventListener('input', updSpr);
+  v.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => pickTeam(b.dataset.pick)));
+  $('#swap').addEventListener('click', () => { [S.a, S.b] = [S.b, S.a]; S.site = S.site === 'a' ? 'b' : S.site === 'b' ? 'a' : 'neutral'; S.tot = S.spr = null; save(); haptic(); render(); });
+  v.querySelectorAll('#site button').forEach((b) => b.addEventListener('click', () => { S.site = b.dataset.s; save(); haptic(); render(); }));
+  v.querySelectorAll('[data-up]').forEach((b) => b.addEventListener('click', () => { const u = up[+b.dataset.up]; S.a = u.a; S.b = u.b; S.site = u.site; S.tot = S.spr = null; save(); haptic(); render(); }));
+  const gl = $('#goL'); gl && gl.addEventListener('click', () => go('lineups'));
+  const mlin = () => { S.ml = [$('#mlA').value.replace('−', '-'), $('#mlB').value.replace('−', '-')]; };
+  ['#mlA', '#mlB'].forEach((id) => $(id).addEventListener('change', () => { mlin(); const y = scrollY; render(); scrollTo(0, y); }));
+}
+const mrow = (k, p, side, sub) => '<div class="li"><div class="k"><div style="font-weight:600">' + esc(k) + '</div><div class="tiny">' + esc(sub) + '</div></div><div class="v"><span class="pill ' + (side === 'a' ? 'pa' : side === 'b' ? 'pb' : 'pg') + '">' + pct(p) + '</span><small>' + american(p) + '</small></div></div>';
+const kv = (k, v) => '<div class="li"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div></div>';
+
+// ---------- LINEUPS ----------
+function statLine(p) {
+  const b = p.box; if (!b) return 'no 2026 box line';
+  const pos = (p.pos || '').toUpperCase();
+  if (pos.startsWith('S')) return b.aps.toFixed(1) + ' ast/s · ' + b.dps.toFixed(1) + ' dig/s · ' + b.sp + ' sets';
+  if (pos === 'L' || pos === 'DS') return b.dps.toFixed(2) + ' dig/s · ' + b.re + ' rec err / ' + b.ra + ' · ' + b.sp + ' sets';
+  return b.kps.toFixed(2) + ' k/s · ' + (b.eff == null ? '—' : b.eff.toFixed(3).replace('0.', '.')) + ' · ' + b.bps.toFixed(2) + ' blk/s · ' + b.sp + ' sets';
+}
+function renderLineups(v) {
+  const tid = S.side === 'a' ? S.a : S.b, T = team(tid), col = S.side === 'a' ? CA : CB;
+  const r = cur(), d0 = dflt(), L = S.side === 'a' ? r.la : r.lb;
+  const rows = L.rows.filter((p) => p.full >= 0.05 || p.lock || p.last || (p.box && p.box.sp > 0) || p.ov);
+  rows.sort((x, y) => (y.e - x.e) || (y.full - x.full));
+  const inL = rows.filter((p) => p.e >= 0.25), bench = rows.filter((p) => p.e < 0.25);
+  const dl = r.pA - d0.pA;
+  const pr = (p) => {
+    const st = p.ov || 'auto';
+    const autoTxt = p.auto === 0 ? 'out' : p.auto >= p.full - 1e-9 ? 'in' : Math.round(p.auto * 100) + '%';
+    const fl = p.ov ? '<span class="flag pill pa">your edit</span>' : p.flag === 'out' ? '<span class="flag pill pr">assumed out</span>' : p.flag === 'part' ? '<span class="flag pill py">part-time</span>' : '';
+    return '<div class="li pl" data-i="' + p.i + '"><div class="top"><div class="av" style="background:' + col + '">' + initials(p.fn + ' ' + p.ln) + '</div><div class="grow"><div class="nm">' + esc(p.fn + ' ' + p.ln) + fl + '</div><div class="st">' + esc(p.pos || '—') + ' · ' + esc(statLine(p)) + '</div></div>' +
+      '<div class="v" style="min-width:64px"><span class="pill ' + (p.wp >= 0 ? 'pg' : 'pr') + '">' + sgn(p.wp) + '</span><small>value</small></div></div>' +
+      '<div class="share"><i style="width:' + Math.min(p.e, 1.05) * 100 / 1.05 + '%;background:' + col + '"></i><em style="left:' + Math.min(p.full, 1.05) * 100 / 1.05 + '%"></em></div>' +
+      '<div class="row tiny" style="justify-content:space-between;margin-bottom:8px"><span>Counted ' + Math.round(p.e * 100) + '% of points · full role ' + Math.round(p.full * 100) + '%</span><span>' + (p.lock ? 'every-match starter' : p.key ? 'main player' : 'rotation') + '</span></div>' +
+      '<div class="ctl"><div class="seg"><button data-st="auto" class="' + (st === 'auto' ? 'on' : '') + '">Auto · ' + autoTxt + '</button><button data-st="in" class="in ' + (st === 'in' ? 'on' : '') + '">In</button><button data-st="out" class="out ' + (st === 'out' ? 'on' : '') + '">Out</button></div>' +
+      '<button class="iconbtn" data-swap="' + p.i + '" aria-label="swap"><svg viewBox="0 0 24 24"><path d="M4 7h13l-3-3M20 17H7l3 3"/></svg></button></div></div>';
+  };
+  v.innerHTML = '<div class="sticky"><h1 style="margin-bottom:8px">Lineups</h1><div class="seg" id="side" style="margin:0 0 8px"><button data-s="a" class="' + (S.side === 'a' ? 'on' : '') + '">' + esc(team(S.a).name) + (nEdits(S.a) ? ' •' : '') + '</button><button data-s="b" class="' + (S.side === 'b' ? 'on' : '') + '">' + esc(team(S.b).name) + (nEdits(S.b) ? ' •' : '') + '</button></div>' +
+    '<div class="delta">' + logo(team(S.a), 'xs') + '<div class="grow"><div class="tiny">' + esc(team(S.a).name) + ' win probability</div><b>' + pct(r.pA) + '</b> <span class="tiny" style="color:' + (dl >= 0 ? 'var(--green)' : 'var(--red)') + '">' + (Math.abs(dl) > 5e-4 ? sgn(dl * 100) + ' vs model default' : 'model default') + '</span></div><div class="v" style="text-align:right"><div class="tiny">lineup vs usual</div><b style="font-size:17px">' + sgn(L.adj * M.cfg.scale * 320, 1) + '</b><div class="tiny">pts, even match</div></div></div></div>' +
+    '<div class="note" style="margin-top:12px">Default = the lineup from ' + esc(T.name) + '\u2019s last match. Every-match starters and main players count fully if they played it and 0 if they didn\u2019t; others count at their usual share. Value = win-prob points she adds at her full role in an even match.</div>' +
+    '<div class="sec">Counted in · ' + inL.length + '</div><div class="list">' + inL.map(pr).join('') + '</div>' +
+    '<div class="sec">Rotation & bench · ' + bench.length + '</div><div class="list">' + bench.map(pr).join('') + '</div>' +
+    (nEdits(tid) ? '<button class="btn red" id="reset">Reset ' + esc(T.name) + ' to model default</button>' : '');
+  v.querySelectorAll('#side button').forEach((b) => b.addEventListener('click', () => { S.side = b.dataset.s; haptic(); render(); }));
+  v.querySelectorAll('.pl').forEach((el) => {
+    const i = +el.dataset.i;
+    el.querySelectorAll('[data-st]').forEach((b) => b.addEventListener('click', () => setOv(tid, i, b.dataset.st)));
+  });
+  v.querySelectorAll('[data-swap]').forEach((b) => b.addEventListener('click', () => swapSheet(tid, +b.dataset.swap)));
+  const rs = $('#reset'); rs && rs.addEventListener('click', () => { delete S.ov[tid]; save(); haptic(); toast('Reset to model default'); render(); });
+}
+function setOv(tid, i, st) {
+  const o = { ...ovOf(tid) }; if (st === 'auto') delete o[i]; else o[i] = st;
+  if (Object.keys(o).length) S.ov[tid] = o; else delete S.ov[tid];
+  save(); haptic(); const y = scrollY; render(); scrollTo(0, y);
+}
+function swapSheet(tid, i) {
+  const L = lineup(M, tid, ovOf(tid)), me = L.rows[i], posg = (p) => ((p || '').toUpperCase().startsWith('S') ? 'S' : ['L', 'DS'].includes((p || '').toUpperCase()) ? 'L' : ['MB', 'M'].includes((p || '').toUpperCase()) ? 'MB' : 'H');
+  const cands = L.rows.filter((p) => p.i !== i && (p.full >= 0.05 || (p.box && p.box.sp > 0))).sort((x, y) => (posg(y.pos) === posg(me.pos)) - (posg(x.pos) === posg(me.pos)) || (x.e - y.e) || (y.wp - x.wp));
+  openSheet('<h3>Replace ' + esc(me.fn + ' ' + me.ln) + '</h3><div class="note">' + esc(me.fn + ' ' + me.ln) + ' is marked Out and the player you pick is marked In at her full role.</div><div class="list">' +
+    cands.map((p) => '<button class="li" data-j="' + p.i + '"><div class="av" style="background:var(--card2);color:var(--tx)">' + initials(p.fn + ' ' + p.ln) + '</div><div class="k" style="text-align:left"><div style="font-weight:600">' + esc(p.fn + ' ' + p.ln) + '</div><div class="tiny">' + esc(p.pos || '—') + ' · counted ' + Math.round(p.e * 100) + '% · ' + esc(statLine(p)) + '</div></div><div class="v"><span class="pill ' + (p.wp >= 0 ? 'pg' : 'pr') + '">' + sgn(p.wp) + '</span></div></button>').join('') + '</div>', (b) => {
+    b.addEventListener('click', (e) => { const li = e.target.closest('[data-j]'); if (!li) return; const o = { ...ovOf(tid) }; o[i] = 'out'; o[+li.dataset.j] = 'in'; S.ov[tid] = o; save(); closeSheet(); haptic(); toast('Swapped'); const y = scrollY; render(); scrollTo(0, y); });
+  });
+}
+
+// ---------- COMPARE ----------
+function teamMatches(id) {
+  return M.matches.filter((m) => m[1] === id || m[2] === id).map((m) => {
+    const h = m[1] === id, sf = h ? m[3] : m[4], sa = h ? m[4] : m[3];
+    let pf = 0, pa = 0; m[5].forEach((s) => { pf += h ? s[0] : s[1]; pa += h ? s[1] : s[0]; });
+    return { date: m[0], opp: h ? m[2] : m[1], home: h, sf, sa, pf, pa, sets: m[5].map((s) => (h ? s : [s[1], s[0]])), ch: m[6] };
+  });
+}
+function renderCompare(v) {
+  const A = team(S.a), B = team(S.b);
+  const stats = [['Share of points', 'share', 1, 1], ['Side-out %', 'so', 1, 1], ['Point-score %', 'ps', 1, 1], ['Hitting eff.', 'eff', 3, 1], ['Opp. hitting eff.', 'oeff', 3, -1], ['Kill %', 'kill', 1, 1], ['Kills / set', 'kps', 2, 1], ['Aces / set', 'aps', 2, 1], ['Serve err / set', 'seps', 2, -1], ['Aces allowed / set', 'oaps', 2, -1], ['Blocks / set', 'bps', 2, 1], ['Digs / set', 'dps', 2, 1]];
+  const fmt = (x, d) => (x == null ? '—' : d === 1 ? (x * 100).toFixed(1) : d === 3 ? x.toFixed(3).replace('0.', '.') : x.toFixed(d));
+  const fly = stats.map(([lab, k, d, dir]) => {
+    const a = A[k], b = B[k]; if (a == null || b == null) return '';
+    const lo = Math.min(a, b) * (k.includes('eff') ? 0.6 : 0.85), w = (x) => Math.max(8, ((x - lo) / (Math.max(a, b) - lo || 1)) * 100);
+    const aw = (a - b) * dir > 0, bw = (b - a) * dir > 0;
+    return '<div class="fly"><div class="n l ' + (aw ? 'win' : '') + '">' + fmt(a, d) + '</div><div><div class="c">' + lab + '</div><div class="bars"><div><i class="grow-x" style="width:' + w(a) + '%;background:' + CA + ';opacity:' + (aw ? 1 : .45) + ';transform-origin:right"></i></div><div><i class="grow-x" style="width:' + w(b) + '%;background:' + CB + ';opacity:' + (bw ? 1 : .45) + '"></i></div></div></div><div class="n r ' + (bw ? 'win' : '') + '">' + fmt(b, d) + '</div></div>';
+  }).join('');
+  const ma = teamMatches(A.id), mb = teamMatches(B.id);
+  const d2x = (d) => (new Date(d) - new Date(ma[0]?.date || mb[0]?.date)) / 864e5;
+  const series = (ms, col) => {
+    const pts = ms.filter((m) => m.pf + m.pa > 0).map((m) => [d2x(m.date), m.pf / (m.pf + m.pa) * 100]); const roll = [];
+    let ps = 0, pt = 0; const q = [];
+    ms.filter((m) => m.pf + m.pa > 0).forEach((m) => { q.push(m); ps += m.pf; pt += m.pf + m.pa; if (q.length > 6) { const z = q.shift(); ps -= z.pf; pt -= z.pf + z.pa; } if (q.length >= 4) roll.push([d2x(m.date), ps / pt * 100]); });
+    return [{ pts, col, dots: true }, { pts: roll, col, line: true, w: 3.2 }];
+  };
+  const months = []; const base = new Date(ma[0]?.date || mb[0]?.date); for (let mth = 8; mth <= 12; mth++) { const d = new Date(base.getFullYear(), mth - 1, 1); months.push({ x: (d - base) / 864e5, t: ['Aug', 'Sep', 'Oct', 'Nov', 'Dec'][mth - 8] }); }
+  const form = lineChart([...series(ma, CA), ...series(mb, CB)], { y0: 30, y1: 75, h: 190, hlines: [{ y: 50, label: '50' }, { y: 60, label: '60', dash: 1 }, { y: 40, label: '40', dash: 1 }], xlabels: months.filter((m) => m.x >= -5) });
+  const h2h = ma.filter((m) => m.opp === B.id);
+  const h2hHtml = h2h.length ? h2h.map((m) => '<div class="li" style="display:block"><div class="row"><b>' + (m.sf > m.sa ? esc(A.name) : esc(B.name)) + ' ' + Math.max(m.sf, m.sa) + '-' + Math.min(m.sf, m.sa) + '</b><span class="grow"></span><span class="tiny">' + m.date + (m.ch ? ' · NCAA' : '') + '</span></div><div class="setchips">' + m.sets.map((s) => '<span style="background:' + (s[0] > s[1] ? CA : CB) + '">' + s[0] + '-' + s[1] + '</span>').join('') + '</div></div>').join('') : '<div class="li sub">Did not meet this season</div>';
+  const agg = (ms) => { const o = new Map(); ms.forEach((m) => { const x = o.get(m.opp) || [0, 0]; x[0] += m.pf; x[1] += m.pa; o.set(m.opp, x); }); return o; };
+  const ga = agg(ma), gb = agg(mb); const common = [...ga.keys()].filter((k) => gb.has(k) && k !== A.id && k !== B.id).map((k) => { const a = ga.get(k), b = gb.get(k); const sa = a[0] / (a[0] + a[1]), sb = b[0] / (b[0] + b[1]); return { k, d: (sa - sb) * 100, sa, sb }; }).sort((x, y) => y.d - x.d);
+  const cmx = Math.max(5, ...common.map((c) => Math.abs(c.d)));
+  const commonHtml = common.length ? '<div class="card">' + common.map((c) => '<div class="row" style="padding:5px 0"><div style="width:108px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(team(c.k)?.name || '?') + '</div><div class="grow" style="display:flex;height:14px"><div style="flex:1;display:flex;justify-content:flex-end">' + (c.d < 0 ? '<i class="grow-x" style="display:block;height:100%;border-radius:4px;background:' + CB + ';width:' + (-c.d / cmx * 100) + '%;transform-origin:right"></i>' : '') + '</div><div style="width:2px;background:var(--tx3)"></div><div style="flex:1">' + (c.d > 0 ? '<i class="grow-x" style="display:block;height:100%;border-radius:4px;background:' + CA + ';width:' + (c.d / cmx * 100) + '%"></i>' : '') + '</div></div><div style="width:46px;text-align:right;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums">' + sgn(c.d) + '</div></div>').join('') +
+    '<div class="note">Share of points vs the same opponent: ' + esc(A.name) + ' minus ' + esc(B.name) + '. ' + esc(A.name) + ' better vs ' + common.filter((c) => c.d > 0).length + ', ' + esc(B.name) + ' better vs ' + common.filter((c) => c.d < 0).length + '.</div></div>' : '<div class="card sub">No common opponents</div>';
+  const last = (ms) => ms.slice(-6).reverse().map((m) => '<span style="background:' + (m.sf > m.sa ? 'var(--green)' : 'var(--red)') + '">' + (m.sf > m.sa ? 'W' : 'L') + ' ' + m.sf + '-' + m.sa + ' ' + esc((team(m.opp)?.name || '?').slice(0, 10)) + '</span>').join('');
+  v.innerHTML = '<h1>Compare</h1><div class="card row" style="justify-content:space-between">' + '<div class="row">' + logo(A, 'sm') + '<div><b>' + esc(A.name) + '</b><div class="tiny">' + rec(A) + ' · conf ' + A.cw + '-' + A.cl + '</div></div></div><div class="row" style="text-align:right"><div><b>' + esc(B.name) + '</b><div class="tiny">' + rec(B) + ' · conf ' + B.cw + '-' + B.cl + '</div></div>' + logo(B, 'sm') + '</div></div>' +
+    '<div class="card">' + fly + '</div>' +
+    '<h2>Form</h2><div class="card">' + form + '<div class="row tiny" style="justify-content:center;gap:16px;margin-top:4px"><span><span class="dot" style="background:' + CA + '"></span> ' + esc(A.name) + '</span><span><span class="dot" style="background:' + CB + '"></span> ' + esc(B.name) + '</span><span>line = last 6 matches</span></div></div>' +
+    '<h2>Last six</h2><div class="card"><div class="tiny" style="color:' + CA + ';font-weight:700">' + esc(A.name) + '</div><div class="setchips">' + last(ma) + '</div><div class="tiny" style="color:' + CB + ';font-weight:700;margin-top:10px">' + esc(B.name) + '</div><div class="setchips">' + last(mb) + '</div></div>' +
+    '<h2>Head to head</h2><div class="list">' + h2hHtml + '</div>' +
+    '<h2>Common opponents</h2>' + commonHtml;
+}
+
+// ---------- BRACKET (championship odds) ----------
+function chol(A, n) { const L = new Float64Array(n * n); for (let i = 0; i < n; i++) for (let j = 0; j <= i; j++) { let s = A[i * n + j]; for (let k = 0; k < j; k++) s -= L[i * n + k] * L[j * n + k]; L[i * n + j] = i === j ? Math.sqrt(Math.max(s, 1e-12)) : s / L[j * n + j]; } return L; }
+function gauss() { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+function simBracket(N = 20000) {
+  const g = bracketGames(); if (!g.length) return null;
+  const alive = bracketAlive(); const n = alive.length + 1, idx = [0, ...alive.map((id) => 1 + M.teamIx.get(id))];
+  const Cm = new Float64Array(n * n); for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const a = idx[i], b = idx[j]; Cm[i * n + j] = a >= b ? M.cov[a * (a + 1) / 2 + b] : M.cov[b * (b + 1) / 2 + a]; }
+  const L = chol(Cm, n), mu = [M.hfa, ...alive.map((id) => team(id).r)], pos = new Map(alive.map((id, i) => [id, i + 1]));
+  const lin = new Map(alive.map((id) => [id, lineup(M, id, ovOf(id)).adj]));
+  const nudge = (a, b, base) => { const ta = team(a), tb = team(b); if (!ta.style || !tb.style) return 0; const q = expit(base); let d = 0; for (let k = 0; k < 4; k++) d += (ta.style[k] - tb.style[k]) * M.nudge[k]; return d / (q * (1 - q)); };
+  const sc = M.cfg.scale, sd = M.cfg.sigma_m, gr = M.grid;
+  const pwin = (e) => { let p = 0; for (let k = 0; k < M.gh.x.length; k++) { let ps = (e + sd * M.gh.x[k] - gr.e0) / gr.de; ps = Math.min(Math.max(ps, 0), gr.n - 1 - 1e-9); const i0 = Math.floor(ps), fr = ps - i0; let a = 0; for (let j = 0; j < 3; j++) a += (1 - fr) * M.score[i0 * 6 + j] + fr * M.score[(i0 + 1) * 6 + j]; let t = 0; for (let j = 0; j < 6; j++) t += (1 - fr) * M.score[i0 * 6 + j] + fr * M.score[(i0 + 1) * 6 + j]; p += M.gh.w[k] * a / t; } return p; };
+  const byPos = new Map(g.map((x) => [x.pos, x])); const kids = new Map(); g.forEach((x) => { if (x.to) { if (!kids.has(x.to)) kids.set(x.to, {}); kids.get(x.to)[x.slot] = x.pos; } });
+  const nudC = new Map();
+  const counts = new Map(alive.map((id) => [id, [0, 0, 0, 0]]));   // reach F4, final, champion
+  const th = new Float64Array(n), z = new Float64Array(n);
+  function play(a, b, host, th) {
+    const x0 = host === a ? 1 : host === b ? -1 : 0, base = x0 * mu[0] + team(a).r - team(b).r;
+    const key = a + '|' + b + '|' + x0; if (!nudC.has(key)) nudC.set(key, nudge(a, b, base));
+    const e = sc * (x0 * th[0] + th[pos.get(a)] - th[pos.get(b)] + nudC.get(key) + lin.get(a) - lin.get(b));
+    return Math.random() < pwin(e) ? a : b;
+  }
+  function winner(p, th) {
+    const x = byPos.get(p);
+    if (x.state === 'F') { const w = x.teams.find((t) => t.win); return idByName(w.name); }
+    let a, b;
+    if (p < 400 && x.teams.length === 2) { [a, b] = x.teams.map((t) => idByName(t.name)); }
+    else { const k = kids.get(p); a = winner(k.Top, th); b = winner(k.Bottom, th); }
+    const host = p < 500 ? hostFor(p) : null;
+    return play(a, b, host, th);
+  }
+  for (let s = 0; s < N; s++) {
+    for (let i = 0; i < n; i++) z[i] = gauss();
+    for (let i = 0; i < n; i++) { let acc = mu[i]; for (let j = 0; j <= i; j++) acc += L[i * n + j] * z[j]; th[i] = acc; }
+    const q = [401, 402, 403, 404].map((p) => winner(p, th)); q.forEach((w) => counts.get(w)[0]++);
+    const f1 = play(q[0], q[1], null, th), f2 = play(q[2], q[3], null, th); counts.get(f1)[1]++; counts.get(f2)[1]++;
+    const ch = play(f1, f2, null, th); counts.get(ch)[2]++;
+  }
+  return alive.map((id) => ({ id, f4: counts.get(id)[0] / N, fin: counts.get(id)[1] / N, ch: counts.get(id)[2] / N })).sort((x, y) => y.ch - x.ch);
+}
+function renderBracket(v) {
+  if (!bracketGames().length) { v.innerHTML = '<h1>Bracket</h1><div class="card sub">No bracket in this data export.</div>'; return; }
+  const res = S.bracket;
+  const rows = res ? res.map((r, i) => '<div class="li" style="display:block"><div class="row">' + logo(team(r.id), 'xs') + '<b class="grow">' + esc(team(r.id).name) + '</b><b style="font-size:20px;font-variant-numeric:tabular-nums">' + pct(r.ch) + '</b></div>' +
+    '<div class="share" style="margin:8px 0 6px"><i class="grow-x" style="width:' + (r.ch / res[0].ch * 100) + '%;background:' + (i === 0 ? 'var(--green)' : CA) + '"></i></div><div class="row tiny" style="justify-content:space-between"><span>Final Four ' + pct(r.f4, 0) + '</span><span>Title match ' + pct(r.fin, 0) + '</span><span>Fair ' + american(r.ch) + '</span></div></div>').join('') : '';
+  const live = bracketGames().filter((x) => x.pos >= 300).sort((a, b) => a.pos - b.pos);
+  const gm = live.map((x) => '<div class="li"><div class="k"><div class="tiny">' + roundName(x.pos) + ' · ' + dshort(x.date) + '</div>' + (x.teams.length ? x.teams.map((t) => '<div style="font-weight:' + (t.win ? 800 : 500) + ';opacity:' + (x.state === 'F' && !t.win ? .45 : 1) + '">' + (t.seed ? '<span class="tiny">' + t.seed + '</span> ' : '') + esc(t.name) + (t.win ? ' ✓' : '') + '</div>').join('') : '<div class="sub">TBD</div>') + '</div><div class="v"><small>' + (x.state === 'F' ? 'final' : 'upcoming') + '</small></div></div>').join('');
+  v.innerHTML = '<h1>Bracket</h1><div class="note">Championship odds from ' + (res ? '20,000' : '—') + ' simulations. Each run draws one set of team ratings (a team better than rated is better every round). Regionals are at the #1 seed; Final Four neutral. Your lineup edits apply.</div>' +
+    (res ? '<div class="list">' + rows + '</div>' : '<div class="card row"><div class="spin" style="width:22px;height:22px"></div><span class="sub">Simulating…</span></div>') +
+    '<button class="btn" id="rerun">Re-run simulation</button><h2>Games</h2><div class="list">' + gm + '</div><div class="note">Bracket fetched ' + esc(M.bracket.fetched || '') + '.</div>';
+  $('#rerun').addEventListener('click', () => { S.bracket = null; render(); setTimeout(() => { S.bracket = simBracket(); render(); }, 30); });
+  if (!res) setTimeout(() => { S.bracket = simBracket(); if (S.tab === 'bracket') render(); }, 30);
+}
+
+// ---------- ABOUT ----------
+function renderAbout(v) {
+  const cal = M.calib || [];
+  const chart = lineChart([{ pts: cal.map((c) => [c[0] * 100, c[1] * 100]), col: CA, dots: true, r: 5, op: .9 }], { x0: 50, x1: 100, y0: 45, y1: 100, h: 230, diag: true, hlines: [{ y: 50, label: '50' }, { y: 75, label: '75', dash: 1 }, { y: 100, label: '100' }], xlabels: [50, 60, 70, 80, 90, 100].map((x) => ({ x, t: x + '%' })) });
+  const nE = Object.keys(S.ov).length;
+  v.innerHTML = '<h1>About</h1><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + '</div>' +
+    '<h2>Is it calibrated?</h2><div class="card">' + chart + '<div class="note">Every 2024–26 match priced before it was played (15,188), in 2-point bins: model win % (across) vs actual (up). On the dashed line = perfect.</div></div>' +
+    '<h2>How it works</h2><div class="card sub" style="font-size:15px">Each team has a rating from its share of points won, adjusted for opponent and for who was on the court, with recent matches counting more (60-day half-life). A small nudge uses how a team wins points (kill %, ace rate, aces allowed). A rally-by-rally engine turns the strength gap into set scores, total points and margins, mixing over rating uncertainty and match-night form.<br><br>Lineups: the default is the lineup of each team\u2019s last match. Mark players In/Out or swap them on the Lineups tab; edits are saved per team and also apply to the bracket.<br><br>Data updates only when you ask Bob to refresh it.</div>' +
+    (nE ? '<button class="btn red" id="resetall">Reset all lineup edits (' + nE + ' teams)</button>' : '') +
+    '<div class="note" style="text-align:center;margin-top:20px">Fair prices, no margin. Not betting advice.</div>';
+  const ra = $('#resetall'); ra && ra.addEventListener('click', () => { S.ov = {}; save(); S.bracket = null; toast('All edits cleared'); render(); });
+}
+
+// ---------- shell ----------
+function render() {
+  const v = $('#view');
+  ({ match: renderMatch, lineups: renderLineups, compare: renderCompare, bracket: renderBracket, about: renderAbout })[S.tab](v);
+}
+function go(tab) { if (S.tab !== tab) { if (tab !== 'bracket' && S.tab !== 'bracket') {} } S.tab = tab; document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab)); scrollTo(0, 0); haptic(); if (tab === 'bracket') S.bracket = null; render(); }
+document.querySelectorAll('.tabbar button').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab)));
+
+async function boot() {
+  const [meta, buf] = await Promise.all([fetch('data/model.json', { cache: 'no-cache' }).then((r) => r.json()), fetch('data/grids.bin', { cache: 'no-cache' }).then((r) => r.arrayBuffer())]);
+  M = loadModel(meta, buf);
+  const sel = LS.get('sel', null), up = upcoming();
+  const ok = (id) => id != null && M.teamIx.has(id);
+  if (sel && ok(sel.a) && ok(sel.b)) { S.a = sel.a; S.b = sel.b; S.site = sel.site || 'neutral'; }
+  else if (up.length) { S.a = up[0].a; S.b = up[0].b; S.site = up[0].site; }
+  else { const t = [...M.teams].sort((x, y) => y.r - x.r); S.a = t[0].id; S.b = t[1].id; }
+  render();
+}
+boot().catch((e) => { $('#view').innerHTML = '<div class="splash"><div>Could not load the model.</div><div class="tiny">' + esc(e.message) + '</div></div>'; });
