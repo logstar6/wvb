@@ -288,7 +288,7 @@ function playerSheet(tid, i) {
   const grid = b ? '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0">' + cell('kills/set', b.kps.toFixed(2)) + cell('hitting', b.eff == null ? '—' : b.eff.toFixed(3).replace('0.', '.')) + cell('blocks/set', b.bps.toFixed(2)) + cell('digs/set', b.dps.toFixed(2)) + cell('assists/set', b.aps.toFixed(1)) + cell('sets', b.sp) + '</div>' : '<div class="note">No 2026 box score line.</div>';
   openSheet('<div class="row" style="margin:6px 0 4px"><div class="av" style="width:52px;height:52px;font-size:18px;background:' + col + ';color:' + ink + '">' + initials(p.fn + ' ' + p.ln) + '</div><div class="grow"><h3 style="margin:0">' + esc(p.fn + ' ' + p.ln) + '</h3><div class="sub">' + esc(p.pos || '—') + ' · ' + esc(team(tid).name) + '</div></div><div class="v" style="text-align:right">' + pctPill(tid, p, true) + '<div class="tiny">WAR pct · ' + sgn(p.wp) + '</div></div></div>' +
     '<div class="note">' + why + '</div>' + grid +
-    '<div class="share"><i style="width:' + Math.min(p.e, 1.05) * 100 / 1.05 + '%;background:' + col + '"></i><em style="left:' + Math.min(p.full, 1.05) * 100 / 1.05 + '%"></em></div><div class="tiny" style="margin-bottom:12px">Counted for ' + Math.round(p.e * 100) + '% of points · ' + Math.round(p.full * 100) + '% when she plays</div>' +
+    '<div class="share"><i style="width:' + Math.min(p.e, 1.05) * 100 / 1.05 + '%;background:' + col + '"></i><em style="left:' + Math.min(p.full, 1.05) * 100 / 1.05 + '%"></em></div><div class="tiny" style="margin-bottom:12px">Counted for ' + Math.min(100, Math.round(p.e * 100)) + '% of points · ' + Math.min(100, Math.round(p.full * 100)) + '% when she plays</div>' +
     '<div class="ctl"><div class="seg" id="pst"><button data-st="auto" class="' + (st === 'auto' ? 'on' : '') + '">Auto · ' + autoTxt + '</button><button data-st="in" class="in ' + (st === 'in' ? 'on' : '') + '">In</button><button data-st="out" class="out ' + (st === 'out' ? 'on' : '') + '">Out</button></div></div>' +
     '<button class="btn" id="pswap">Swap with another player</button><div class="note">WAR pct = where her value ranks among D1 regulars (20+ sets). Value = win-probability points she adds at her full role in an even match.</div>', (bd) => {
     bd.querySelectorAll('#pst button').forEach((x) => x.addEventListener('click', () => { setOv(tid, i, x.dataset.st); playerSheet(tid, i); }));
@@ -431,7 +431,7 @@ function renderBracket(v) {
 // ---------- ABOUT ----------
 function renderAbout(v) {
   const nE = Object.keys(S.ov).length;
-  v.innerHTML = '<h1>About</h1><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612120856-mxkjfqk6') + '</div>' +
+  v.innerHTML = '<h1>About</h1><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612120856-mxkjgbpd') + '</div>' +
 
     (nE ? '<button class="btn red" id="resetall">Reset all lineup edits (' + nE + ' teams)</button>' : '') +
     '<div class="note" style="text-align:center;margin-top:20px">Fair prices, no margin. Not betting advice.</div>';
