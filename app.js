@@ -165,12 +165,12 @@ function renderMatch(v) {
   const flags = [...r.la.rows.filter((x) => x.flag === 'out').map((x) => [A, x]), ...r.lb.rows.filter((x) => x.flag === 'out').map((x) => [B, x])];
   const dl = pA - d0.pA;
   v.innerHTML =
-    '<h1>Match Selection</h1>' + (LS.get('tipDone', false) ? '' : '<div class="card tip"><b>How it works</b><ol><li>Pick an upcoming game or any two teams.</li><li>Check <b>Lineups</b> to mark players in or out.</li><li>See odds and totals in <b>Betting</b>.</li></ol><div class="tiny">Swipe left or right to move between tabs.</div><button id="tipx" class="tipx">Got it</button></div>') +
+    '<h1>Match Selection</h1>' + (LS.get('tipDone', false) ? '' : '<div class="card tip"><b>How it works</b><ol><li>Tap an upcoming game, or tap a <b>team card</b> to choose any team (⇅ swaps them).</li><li>Check <b>Lineups</b> to mark players in or out.</li><li>See odds and totals in <b>Betting</b>.</li></ol><div class="tiny">Swipe left or right to move between tabs.</div><button id="tipx" class="tipx">Got it</button></div>') +
     (up.length ? '<div class="sec" style="margin-top:4px">Upcoming games · ' + up.length + '</div><div class="games">' + up.map((u, i) => '<button class="game' + (u.a === S.a && u.b === S.b ? ' on' : '') + '" data-up="' + i + '"><div class="gd">' + dshort(u.date) + ' · ' + roundName(u.pos) + '</div>' +
       '<div class="gt2"><span class="lg2">' + logo(team(u.a), 'xs') + logo(team(u.b), 'xs') + '</span><span class="gn">' + esc(team(u.a).name) + ' <i>v</i> ' + esc(team(u.b).name) + '</span></div></button>').join('') + '</div><div class="sec">Or pick any two teams</div>' : '') +
-    '<div class="teams"><button class="tpick" data-pick="a"><div class="bar" style="background:' + CA + '"></div>' + logo(A) + '<div class="nm">' + esc(A.name) + '</div><div class="meta">' + rec(A) + ' · #' + rank().get(A.id) + '</div></button>' +
+    '<div class="teams"><button class="tpick" data-pick="a"><div class="bar" style="background:' + CA + '"></div>' + logo(A) + '<div class="nm">' + esc(A.name) + '</div><div class="meta">' + rec(A) + ' · #' + rank().get(A.id) + '</div><div class="tchg">Change team ›</div></button>' +
     '<button class="swap" id="swap" aria-label="swap"><svg viewBox="0 0 24 24"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg></button>' +
-    '<button class="tpick" data-pick="b"><div class="bar" style="background:' + CB + '"></div>' + logo(B) + '<div class="nm">' + esc(B.name) + '</div><div class="meta">' + rec(B) + ' · #' + rank().get(B.id) + '</div></button></div>' +
+    '<button class="tpick" data-pick="b"><div class="bar" style="background:' + CB + '"></div>' + logo(B) + '<div class="nm">' + esc(B.name) + '</div><div class="meta">' + rec(B) + ' · #' + rank().get(B.id) + '</div><div class="tchg">Change team ›</div></button></div>' +
     '<div class="seg" id="site"><button data-s="a" class="' + (S.site === 'a' ? 'on' : '') + '">@ ' + esc(A.name) + '</button><button data-s="neutral" class="' + (S.site === 'neutral' ? 'on' : '') + '">Neutral</button><button data-s="b" class="' + (S.site === 'b' ? 'on' : '') + '">@ ' + esc(B.name) + '</button></div>' +
     '<div class="card hero"><div class="pcts"><div class="big" style="color:' + CA + '">' + pct(pA, 1) + '</div><div class="big" style="color:' + CB + '">' + pct(pB, 1) + '</div></div>' +
     '<div class="split"><div style="width:' + pA * 100 + '%;background:' + CA + '"></div><div style="width:' + pB * 100 + '%;background:' + CB + '"></div></div>' +
@@ -445,7 +445,7 @@ function renderBracket(v) {
 // ---------- ABOUT ----------
 function renderAbout(v) {
   const nE = Object.keys(S.ov).length;
-  v.innerHTML = '<h1>About</h1><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612121003-mxkup08h') + '</div>' +
+  v.innerHTML = '<h1>About</h1><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612121003-mxkux2ut') + '</div>' +
 
     (nE ? '<button class="btn red" id="resetall">Reset all lineup edits (' + nE + ' teams)</button>' : '') +
     '<div class="note" style="text-align:center;margin-top:20px">Fair prices, no margin. Not betting advice.</div>';
