@@ -270,11 +270,11 @@ const ord = (n) => n + ((n % 100 >= 11 && n % 100 <= 13) ? 'th' : ['th', 'st', '
 const posGroup = (pos) => { const x = String(pos || '').toUpperCase(); return x.startsWith('S') ? 'S' : (x === 'L' || x === 'DS' || x === 'L/DS') ? 'L' : (x === 'MB' || x === 'M') ? 'MB' : (x === 'OPP' || x === 'RS' || x === 'O') ? 'OPP' : x === 'OH' ? 'OH' : ''; };
 const POSNAME = { S: 'setters', L: 'liberos / DS', MB: 'middles', OPP: 'opposites', OH: 'outside hitters', '': 'all players' };
 function warPct(tid, i) {
-  // Rating 1-99 = rank of the player's value PER POINT ON COURT among the regular starters at her position (same rule for every position).
+  // Rating 1-99 = rank of the player's total value (WAR at her full role: front AND back row) among every-match starters at her position.
   // Pool per position = every-match starters with 40+ sets, so backups / 6-2 setters / part-timers do not pad it (they pushed full-time players to ~99). 50 = typical starter.
   if (!M._pools) {
     const rows = []; M._pv = new Map();
-    for (const t of M.teams) lineup(M, t.id).rows.forEach((p) => { const g = posGroup(p.pos); M._pv.set(t.id + '|' + p.i, [p.val, g]); rows.push({ g, val: p.val, full: p.full, lock: p.lock, sp: p.box ? p.box.sp : 0 }); });
+    for (const t of M.teams) lineup(M, t.id).rows.forEach((p) => { const g = posGroup(p.pos); M._pv.set(t.id + '|' + p.i, [p.wp, g]); rows.push({ g, val: p.wp, full: p.full, lock: p.lock, sp: p.box ? p.box.sp : 0 }); });
     const pools = {}, med = (x) => { const s = x.slice().sort((u, w) => u - w); return s.length ? s[Math.floor(s.length / 2)] : 0; };
     for (const g of ['S', 'OH', 'OPP', 'MB', 'L', '']) {
       const typ = med(rows.filter((r) => r.g === g && r.lock && r.sp >= 40).map((r) => r.full)) || 0.5;
@@ -305,7 +305,7 @@ function playerSheet(tid, i) {
     '<div class="note">' + why + '</div>' + grid +
     '<div class="share"><i style="width:' + Math.min(p.e, 1.05) * 100 / 1.05 + '%;background:' + col + '"></i><em style="left:' + Math.min(p.full, 1.05) * 100 / 1.05 + '%"></em></div><div class="tiny" style="margin-bottom:12px">Counted for ' + Math.min(100, Math.round(p.e * 100)) + '% of points · ' + Math.min(100, Math.round(p.full * 100)) + '% when she plays</div>' +
     '<div class="ctl"><div class="seg" id="pst"><button data-st="auto" class="' + (st === 'auto' ? 'on' : '') + '">Auto · ' + autoTxt + '</button><button data-st="in" class="in ' + (st === 'in' ? 'on' : '') + '">In</button><button data-st="out" class="out ' + (st === 'out' ? 'on' : '') + '">Out</button></div></div>' +
-    '<button class="btn" id="pswap">Swap with another player</button><div class="note">Rating = percentile of her value per point on court vs starting ' + POSNAME[posGroup(p.pos)] + ' in D1; 50 = typical starter, 99 = top 1%. Value = win-probability points she adds at her full role in an even match.</div>', (bd) => {
+    '<button class="btn" id="pswap">Swap with another player</button><div class="note">Rating = percentile of her value vs starting ' + POSNAME[posGroup(p.pos)] + ' in D1, counting front- and back-row play; 50 = typical starter, 99 = top 1%. Value = win-probability points she adds at her full role in an even match.</div>', (bd) => {
     bd.querySelectorAll('#pst button').forEach((x) => x.addEventListener('click', () => { setOv(tid, i, x.dataset.st); playerSheet(tid, i); }));
     $('#pswap', bd).addEventListener('click', () => swapSheet(tid, i));
   });
@@ -445,7 +445,7 @@ function renderBracket(v) {
 // ---------- ABOUT ----------
 function renderAbout(v) {
   const nE = Object.keys(S.ov).length;
-  v.innerHTML = '<h1>About</h1><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612121003-mxkujaf9') + '</div>' +
+  v.innerHTML = '<h1>About</h1><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612121003-mxkup08h') + '</div>' +
 
     (nE ? '<button class="btn red" id="resetall">Reset all lineup edits (' + nE + ' teams)</button>' : '') +
     '<div class="note" style="text-align:center;margin-top:20px">Fair prices, no margin. Not betting advice.</div>';
