@@ -14,11 +14,17 @@ const lab = (c) => { let [r, g, b] = c.map((v) => { v /= 255; return v > 0.04045
 const dE = (p, q) => { const A = lab(p), B = lab(q); return Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]); };
 const isDark = () => matchMedia('(prefers-color-scheme: dark)').matches;
 function readable(c) { const dk = isDark(), bg = dk ? [28, 28, 30] : [255, 255, 255], tgt = dk ? [255, 255, 255] : [0, 0, 0]; let x = c.slice(); for (let i = 0; i < 12 && contrast(x, bg) < 2.3; i++) x = x.map((v, k) => v + (tgt[k] - v) * 0.12); return x; }
+const hsv = (c) => { const [r, g, b] = c.map((v) => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let h = 0; if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return [(h * 60 + 360) % 360, mx ? d / mx : 0]; };
+// similar = close in Lab, or the same hue family (e.g. two blues, red vs orange-red)
+const similar = (p, q) => { if (dE(p, q) < 45) return true; const [h1, s1] = hsv(p), [h2, s2] = hsv(q); const dh = Math.min(Math.abs(h1 - h2), 360 - Math.abs(h1 - h2)); return s1 > 0.25 && s2 > 0.25 && dh < 32; };
 function teamColors() {
-  const A = team(S.a), B = team(S.b), pa = hex(A.col?.[0]), pb = hex(B.col?.[0]), sa = hex(A.col?.[1]), sb = hex(B.col?.[1]);
+  const A = team(S.a), B = team(S.b), pa = hex(A.col?.[0]), pb = hex(B.col?.[0]), sa = hex(A.col?.[1]), sb = hex(B.col?.[1]), R = readable, W = isDark() ? [255, 255, 255] : [60, 60, 67];
   let ca = pa, cb = pb;
-  if (dE(readable(pa), readable(pb)) < 30) { if (dE(readable(pa), readable(sb)) >= 30) cb = sb; else if (dE(readable(sa), readable(pb)) >= 30) ca = sa; else cb = lumi(pb) > 0.4 ? pb.map((v) => v * 0.45) : pb.map((v) => v + (255 - v) * 0.6); }
-  ca = readable(ca); cb = readable(cb);
+  if (similar(R(pa), R(pb))) {
+    if (!similar(R(pa), R(sb))) cb = sb; else if (!similar(R(sa), R(pb))) ca = sa; else cb = W;
+    if (similar(R(ca), R(cb))) cb = W;
+  }
+  ca = R(ca); cb = R(cb);
   const r = document.documentElement.style; r.setProperty('--a', toHex(ca)); r.setProperty('--b', toHex(cb)); r.setProperty('--a-ink', lumi(ca) > 0.45 ? '#000' : '#fff'); r.setProperty('--b-ink', lumi(cb) > 0.45 ? '#000' : '#fff');
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => M && render());
@@ -390,7 +396,7 @@ function renderBracket(v) {
 // ---------- ABOUT ----------
 function renderAbout(v) {
   const nE = Object.keys(S.ov).length;
-  v.innerHTML = '<h1>About</h1><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612111806-mxjnwycz') + '</div>' +
+  v.innerHTML = '<h1>About</h1><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612111806-mxjo1es3') + '</div>' +
 
     (nE ? '<button class="btn red" id="resetall">Reset all lineup edits (' + nE + ' teams)</button>' : '') +
     '<div class="note" style="text-align:center;margin-top:20px">Fair prices, no margin. Not betting advice.</div>';
