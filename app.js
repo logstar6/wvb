@@ -163,37 +163,47 @@ function renderMatch(v) {
   const up = upcoming();
   const edits = nEdits(S.a) + nEdits(S.b);
   const flags = [...r.la.rows.filter((x) => x.flag === 'out').map((x) => [A, x]), ...r.lb.rows.filter((x) => x.flag === 'out').map((x) => [B, x])];
-  const ml = S.ml;
-  const mlA = parseFloat(ml[0]), mlB = parseFloat(ml[1]);
-  const imp = (o) => (o > 0 ? 100 / (o + 100) : -o / (-o + 100));
-  let mkt = '';
-  if (isFinite(mlA) && isFinite(mlB) && mlA && mlB && Math.abs(mlA) >= 100 && Math.abs(mlB) >= 100) {
-    const ia = imp(mlA), ib = imp(mlB), nv = ia / (ia + ib), dec = (o) => (o > 0 ? 1 + o / 100 : 1 + 100 / -o), evA = pA * dec(mlA) - 1, evB = pB * dec(mlB) - 1;
-    mkt = '<div class="list"><div class="li"><div class="k">Market (no-vig)</div><div class="v">' + pct(nv) + ' / ' + pct(1 - nv) + '</div></div>' +
-      '<div class="li"><div class="k">Model</div><div class="v">' + pct(pA) + ' / ' + pct(pB) + '</div></div>' +
-      '<div class="li"><div class="k">Expected return per $1</div><div class="v"><span class="pill ' + (evA > 0 ? 'pg' : 'pr') + '">' + esc(A.name) + ' ' + sgn(evA * 100) + '%</span> <span class="pill ' + (evB > 0 ? 'pg' : 'pr') + '">' + esc(B.name) + ' ' + sgn(evB * 100) + '%</span></div></div></div>';
-  }
-  // total & spread ranges
-  const tx = [], tp = []; let c = 0; for (let j = 0; j < r.tot.length; j++) { c += r.tot[j]; if (c > .003 && c < .997) { tx.push(r.t0 + j); tp.push(r.tot[j]); } }
-  if (S.tot == null || S.tot < tx[0] || S.tot > tx[tx.length - 1]) S.tot = r.med;
-  const mx_ = [], mp = []; c = 0; for (let j = 0; j < r.mar.length; j++) { c += r.mar[j]; if (c > .004 && c < .996) { mx_.push(j - r.moff); mp.push(r.mar[j]); } }
-  if (S.spr == null || S.spr < mx_[0] || S.spr > mx_[mx_.length - 1]) S.spr = Math.round(r.meanM);
   const dl = pA - d0.pA;
   v.innerHTML =
-    '<h1>Matchup</h1>' +
+    '<h1>Match Selection</h1>' +
     (up.length ? '<div class="sec" style="margin-top:4px">Upcoming games · ' + up.length + '</div><div class="games">' + up.map((u, i) => '<button class="game' + (u.a === S.a && u.b === S.b ? ' on' : '') + '" data-up="' + i + '"><div class="gd">' + dshort(u.date) + ' · ' + roundName(u.pos) + '</div>' +
       [u.a, u.b].map((id) => '<div class="gt">' + logo(team(id), 'xs') + '<span>' + esc(team(id).name) + '</span></div>').join('') + '</button>').join('') + '</div><div class="sec">Or pick any two teams</div>' : '') +
     '<div class="teams"><button class="tpick" data-pick="a"><div class="bar" style="background:' + CA + '"></div>' + logo(A) + '<div class="nm">' + esc(A.name) + '</div><div class="meta">' + rec(A) + ' · #' + rank().get(A.id) + '</div></button>' +
     '<button class="swap" id="swap" aria-label="swap"><svg viewBox="0 0 24 24"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg></button>' +
     '<button class="tpick" data-pick="b"><div class="bar" style="background:' + CB + '"></div>' + logo(B) + '<div class="nm">' + esc(B.name) + '</div><div class="meta">' + rec(B) + ' · #' + rank().get(B.id) + '</div></button></div>' +
     '<div class="seg" id="site"><button data-s="a" class="' + (S.site === 'a' ? 'on' : '') + '">@ ' + esc(A.name) + '</button><button data-s="neutral" class="' + (S.site === 'neutral' ? 'on' : '') + '">Neutral</button><button data-s="b" class="' + (S.site === 'b' ? 'on' : '') + '">@ ' + esc(B.name) + '</button></div>' +
-    '<div class="card hero"><div class="pcts"><div><div class="big" style="color:' + CA + '">' + pct(pA, 1) + '</div><div class="odds">' + american(pA) + '</div></div><div style="text-align:right"><div class="big" style="color:' + CB + '">' + pct(pB, 1) + '</div><div class="odds">' + american(pB) + '</div></div></div>' +
+    '<div class="card hero"><div class="pcts"><div class="big" style="color:' + CA + '">' + pct(pA, 1) + '</div><div class="big" style="color:' + CB + '">' + pct(pB, 1) + '</div></div>' +
     '<div class="split"><div style="width:' + pA * 100 + '%;background:' + CA + '"></div><div style="width:' + pB * 100 + '%;background:' + CB + '"></div></div>' +
     '<div class="lbl"><span>' + esc(A.name) + '</span><span class="tiny">win probability</span><span>' + esc(B.name) + '</span></div>' +
     '<div class="kv"><span>Expected share of points</span><span>' + pct(r.share) + ' – ' + pct(1 - r.share) + '</span></div>' +
-    (edits ? '<div class="kv"><span>Your lineup edits</span><span class="' + (dl >= 0 ? 'win' : '') + '" style="color:' + (dl >= 0 ? 'var(--green)' : 'var(--red)') + '">' + sgn(dl * 100) + ' pts for ' + esc(A.name) + '</span></div>' : '') + '</div>' +
+    (edits ? '<div class="kv"><span>Your lineup edits</span><span style="color:' + (dl >= 0 ? 'var(--green)' : 'var(--red)') + '">' + sgn(dl * 100) + ' pts for ' + esc(A.name) + '</span></div>' : '') + '</div>' +
     (flags.length ? '<button class="card row" id="goL" style="width:100%;text-align:left"><span class="pill pr">' + flags.length + ' assumed out</span><span class="grow sub">' + flags.map(([t, x]) => esc(x.ln) + ' (' + esc(t.name) + ')').join(', ') + '</span><span class="sub">›</span></button>' : '') +
     '<h2>Final score</h2><div class="card">' + scoreChart(s, A.name, B.name) + '</div>' +
+    '<button class="btn" id="goBet">Odds, sets & totals in Betting ›</button>' +
+    '<details class="inp"><summary>Model inputs ›</summary><div class="list">' +
+    kv('Rating ' + A.name, sgn(A.r, 3)) + kv('Rating ' + B.name, sgn(B.r, 3)) + kv('Home court', sgn(r.hfa, 3)) + kv('Style nudge', sgn(r.nudge, 3)) +
+    kv('Lineup vs average ' + A.name, sgn(r.la.adj, 3)) + kv('Lineup vs average ' + B.name, sgn(r.lb.adj, 3)) + kv('Uncertainty (sd)', Math.sqrt(r.var).toFixed(3)) + kv('Site', siteLabel()) + '</div></details>';
+  v.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => pickTeam(b.dataset.pick)));
+  $('#swap').addEventListener('click', () => { [S.a, S.b] = [S.b, S.a]; S.site = S.site === 'a' ? 'b' : S.site === 'b' ? 'a' : 'neutral'; S.tot = null; save(); haptic(); render(); });
+  v.querySelectorAll('#site button').forEach((b) => b.addEventListener('click', () => { S.site = b.dataset.s; save(); haptic(); render(); }));
+  v.querySelectorAll('[data-up]').forEach((b) => b.addEventListener('click', () => { const u = up[+b.dataset.up]; S.a = u.a; S.b = u.b; S.site = u.site; S.tot = null; save(); haptic(); render(); const h = $('.hero'); h && requestAnimationFrame(() => scrollTo({ top: h.getBoundingClientRect().top + scrollY - 260, behavior: 'smooth' })); }));
+  const gl = $('#goL'); gl && gl.addEventListener('click', () => go('lineups'));
+  $('#goBet').addEventListener('click', () => go('betting'));
+}
+
+// ---------- BETTING ----------
+const impl = (o) => (o > 0 ? 100 / (o + 100) : -o / (-o + 100));
+const decOf = (o) => (o > 0 ? 1 + o / 100 : 1 + 100 / -o);
+const oddsIn = (id, sign, val, ph) => '<div class="oin"><button class="sgn" data-for="' + id + '">' + (sign < 0 ? '−' : '+') + '</button><input id="' + id + '" inputmode="decimal" placeholder="' + ph + '" value="' + esc(val) + '"></div>';
+function readOdds(id) { const el = $('#' + id); if (!el) return NaN; const n = parseFloat(el.value); if (!isFinite(n) || n < 100) return NaN; return (S.sg[id] ?? -1) < 0 ? -n : n; }
+function renderBetting(v) {
+  const A = team(S.a), B = team(S.b), r = cur(), s = r.score, pA = r.pA, pB = 1 - pA;
+  S.sg = S.sg || { cv1: -1, nv1: -1, nv2: 1 }; S.cv = S.cv || { cv1: '', cp: '', nv1: '', nv2: '' };
+  const tx = [], tp = []; let c = 0; for (let j = 0; j < r.tot.length; j++) { c += r.tot[j]; if (c > .003 && c < .997) { tx.push(r.t0 + j); tp.push(r.tot[j]); } }
+  if (S.tot == null || S.tot < tx[0] || S.tot > tx[tx.length - 1]) S.tot = r.med;
+  v.innerHTML = '<h1>Betting</h1>' +
+    '<button class="card row" id="chg" style="width:100%;text-align:left">' + logo(A, 'sm') + '<div class="grow"><b>' + esc(A.name) + ' v ' + esc(B.name) + '</b><div class="tiny">' + esc(siteLabel()) + ' · fair prices, no margin</div></div>' + logo(B, 'sm') + '<span class="sub">›</span></button>' +
+    '<h2>Moneyline</h2><div class="list">' + mrow(A.name + ' wins', pA, 'a', 'match') + mrow(B.name + ' wins', pB, 'b', 'match') + '</div>' +
     '<h2>Sets</h2><div class="list">' +
     mrow(A.name + ' −1.5 sets', s[0] + s[1], 'a', 'wins 3-0 or 3-1') + mrow(B.name + ' +1.5 sets', 1 - s[0] - s[1], 'b', 'wins or loses 2-3') +
     mrow(A.name + ' −2.5 sets', s[0], 'a', 'sweep') + mrow(B.name + ' −1.5 sets', s[4] + s[5], 'b', 'wins 3-0 or 3-1') +
@@ -201,22 +211,31 @@ function renderMatch(v) {
     '<h2>Total points</h2><div class="card">' + pmfChart('totc', tx, tp, S.tot + .5, 'var(--tx3)', 'var(--green)') +
     '<div class="linebig" id="totl"></div><input class="slider" id="tots" type="range" min="' + tx[0] + '" max="' + tx[tx.length - 1] + '" step="1" value="' + S.tot + '">' +
     '<div class="ou"><div><b id="toto"></b><span id="totoo"></span></div><div><b id="totu"></b><span id="totuo"></span></div></div><div class="note">Median ' + r.med + ' · mean ' + r.meanT.toFixed(0) + ' · drag to set the line</div></div>' +
-    '<details class="inp"><summary>Model inputs ›</summary><div class="list">' +
-    kv('Rating ' + A.name, sgn(A.r, 3)) + kv('Rating ' + B.name, sgn(B.r, 3)) + kv('Home court', sgn(r.hfa, 3)) + kv('Style nudge', sgn(r.nudge, 3)) +
-    kv('Lineup vs average ' + A.name, sgn(r.la.adj, 3)) + kv('Lineup vs average ' + B.name, sgn(r.lb.adj, 3)) + kv('Uncertainty (sd)', Math.sqrt(r.var).toFixed(3)) + kv('Site', siteLabel()) + '</div></details>';
+    '<h2>Odds converter</h2><div class="card">' +
+    '<div class="sec" style="margin-top:0">American odds → implied</div>' + oddsIn('cv1', S.sg.cv1, S.cv.cv1, 'e.g. 240') + '<div class="cres" id="cr1"></div>' +
+    '<div class="sec">Probability → American odds</div><div class="oin"><input id="cp" inputmode="decimal" placeholder="e.g. 65" value="' + esc(S.cv.cp) + '"><span class="unit">%</span></div><div class="cres" id="cr2"></div>' +
+    '<div class="sec">Remove the vig (both sides)</div><div class="ml">' + oddsIn('nv1', S.sg.nv1, S.cv.nv1, 'side 1') + oddsIn('nv2', S.sg.nv2, S.cv.nv2, 'side 2') + '</div><div class="cres" id="cr3"></div>' +
+    '<div class="note">Tap ± to switch between favourite (−) and underdog (+).</div></div>';
   function updTot() {
     const L = +$('#tots').value; S.tot = L; const o = r.overT(L + .5);
     $('#totl').textContent = 'Line ' + (L + .5); $('#toto').textContent = pct(o); $('#totoo').textContent = 'Over · ' + american(o); $('#totu').textContent = pct(1 - o); $('#totuo').textContent = 'Under · ' + american(1 - o);
     updatePmf($('#totc'), tx, L + .5);
   }
-  updTot();
+  function updConv() {
+    ['cv1', 'cp', 'nv1', 'nv2'].forEach((k) => (S.cv[k] = $('#' + k).value));
+    const o = readOdds('cv1');
+    $('#cr1').innerHTML = isFinite(o) ? '<b>' + pct(impl(o)) + '</b> implied · decimal ' + decOf(o).toFixed(2) + ' · $100 returns $' + (100 * decOf(o)).toFixed(0) : '<span class="tiny">Enter odds of 100 or more</span>';
+    const p = parseFloat($('#cp').value) / 100;
+    $('#cr2').innerHTML = p > 0 && p < 1 ? '<b>' + american(p) + '</b> · decimal ' + (1 / p).toFixed(2) : '<span class="tiny">Enter a probability between 0 and 100</span>';
+    const x = readOdds('nv1'), y = readOdds('nv2');
+    if (isFinite(x) && isFinite(y)) { const a1 = impl(x), b1 = impl(y), t = a1 + b1, f1 = a1 / t; $('#cr3').innerHTML = 'Fair <b>' + pct(f1) + ' / ' + pct(1 - f1) + '</b> · fair odds ' + american(f1) + ' / ' + american(1 - f1) + ' · hold ' + ((1 - 1 / t) * 100).toFixed(1) + '%'; }
+    else $('#cr3').innerHTML = '<span class="tiny">Enter both sides</span>';
+  }
+  updTot(); updConv();
   $('#tots').addEventListener('input', updTot);
-  v.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => pickTeam(b.dataset.pick)));
-  $('#swap').addEventListener('click', () => { [S.a, S.b] = [S.b, S.a]; S.site = S.site === 'a' ? 'b' : S.site === 'b' ? 'a' : 'neutral'; S.tot = S.spr = null; save(); haptic(); render(); });
-  v.querySelectorAll('#site button').forEach((b) => b.addEventListener('click', () => { S.site = b.dataset.s; save(); haptic(); render(); }));
-  v.querySelectorAll('[data-up]').forEach((b) => b.addEventListener('click', () => { const u = up[+b.dataset.up]; S.a = u.a; S.b = u.b; S.site = u.site; S.tot = S.spr = null; save(); haptic(); render(); const h = $('.hero'); h && requestAnimationFrame(() => scrollTo({ top: h.getBoundingClientRect().top + scrollY - 260, behavior: 'smooth' })); }));
-  const gl = $('#goL'); gl && gl.addEventListener('click', () => go('lineups'));
-
+  ['cv1', 'cp', 'nv1', 'nv2'].forEach((k) => $('#' + k).addEventListener('input', updConv));
+  v.querySelectorAll('.sgn').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.for; S.sg[k] = -(S.sg[k] ?? -1); b.textContent = S.sg[k] < 0 ? '−' : '+'; haptic(); updConv(); }));
+  $('#chg').addEventListener('click', () => go('match'));
 }
 const mrow = (k, p, side, sub) => '<div class="li"><div class="k"><div style="font-weight:600">' + esc(k) + '</div><div class="tiny">' + esc(sub) + '</div></div><div class="v"><span class="pill ' + (side === 'a' ? 'pa' : side === 'b' ? 'pb' : 'pg') + '">' + pct(p) + '</span><small>' + american(p) + '</small></div></div>';
 const kv = (k, v) => '<div class="li"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div></div>';
@@ -421,7 +440,7 @@ function renderBracket(v) {
 // ---------- ABOUT ----------
 function renderAbout(v) {
   const nE = Object.keys(S.ov).length;
-  v.innerHTML = '<h1>About</h1><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612121003-mxkmdk7l') + '</div>' +
+  v.innerHTML = '<h1>About</h1><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612121003-mxkmvvfm') + '</div>' +
 
     (nE ? '<button class="btn red" id="resetall">Reset all lineup edits (' + nE + ' teams)</button>' : '') +
     '<div class="note" style="text-align:center;margin-top:20px">Fair prices, no margin. Not betting advice.</div>';
@@ -431,7 +450,7 @@ function renderAbout(v) {
 // ---------- shell ----------
 function render() {
   const v = $('#view');
-  try { teamColors(); ({ match: renderMatch, lineups: renderLineups, compare: renderCompare, schedule: renderSchedule, bracket: renderBracket, about: renderAbout })[S.tab](v); }
+  try { teamColors(); ({ match: renderMatch, lineups: renderLineups, compare: renderCompare, schedule: renderSchedule, bracket: renderBracket, betting: renderBetting, about: renderAbout })[S.tab](v); }
   catch (e) { console.error(e); v.innerHTML = '<h1>Oops</h1><div class="card sub">Something went wrong: ' + esc(e.message) + '</div><button class="btn" id="rst">Reset this screen</button>'; $('#rst').onclick = () => { S.ov = {}; save(); location.reload(); }; }
 }
 function go(tab) { if (S.tab !== tab) { if (tab !== 'bracket' && S.tab !== 'bracket') {} } S.tab = tab; document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab)); scrollTo(0, 0); haptic(); if (tab === 'bracket') S.bracket = null; render(); }
