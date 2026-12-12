@@ -432,7 +432,7 @@ function renderBracket(v) {
 // ---------- ABOUT ----------
 function renderAbout(v) {
   const nE = Object.keys(S.ov).length;
-  v.innerHTML = '<h1>About</h1><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612121003-mxklu80m') + '</div>' +
+  v.innerHTML = '<h1>About</h1><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612121003-mxkm2waz') + '</div>' +
 
     (nE ? '<button class="btn red" id="resetall">Reset all lineup edits (' + nE + ' teams)</button>' : '') +
     '<div class="note" style="text-align:center;margin-top:20px">Fair prices, no margin. Not betting advice.</div>';
