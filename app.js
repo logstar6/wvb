@@ -5,6 +5,23 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const pct = (p, d = 1) => (p * 100).toFixed(d) + '%';
 const sgn = (x, d = 1) => (x >= 0 ? '+' : '−') + Math.abs(x).toFixed(d);
 const CA = 'var(--a)', CB = 'var(--b)';
+// ---------- team colours: primaries; if too similar, the second team uses its secondary; then nudged lighter/darker until readable ----------
+const hex = (h) => { h = String(h || '#888').replace('#', ''); if (h.length === 3) h = h.split('').map((c) => c + c).join(''); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) || 0); };
+const toHex = (c) => '#' + c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+const lumi = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+const contrast = (x, y) => { const a = lumi(x), b = lumi(y); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+const lab = (c) => { let [r, g, b] = c.map((v) => { v /= 255; return v > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92; }); let x = (r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047, y = r * 0.2126 + g * 0.7152 + b * 0.0722, z = (r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883; const F = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116); x = F(x); y = F(y); z = F(z); return [116 * y - 16, 500 * (x - y), 200 * (y - z)]; };
+const dE = (p, q) => { const A = lab(p), B = lab(q); return Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]); };
+const isDark = () => matchMedia('(prefers-color-scheme: dark)').matches;
+function readable(c) { const dk = isDark(), bg = dk ? [28, 28, 30] : [255, 255, 255], tgt = dk ? [255, 255, 255] : [0, 0, 0]; let x = c.slice(); for (let i = 0; i < 12 && contrast(x, bg) < 2.3; i++) x = x.map((v, k) => v + (tgt[k] - v) * 0.12); return x; }
+function teamColors() {
+  const A = team(S.a), B = team(S.b), pa = hex(A.col?.[0]), pb = hex(B.col?.[0]), sa = hex(A.col?.[1]), sb = hex(B.col?.[1]);
+  let ca = pa, cb = pb;
+  if (dE(readable(pa), readable(pb)) < 30) { if (dE(readable(pa), readable(sb)) >= 30) cb = sb; else if (dE(readable(sa), readable(pb)) >= 30) ca = sa; else cb = lumi(pb) > 0.4 ? pb.map((v) => v * 0.45) : pb.map((v) => v + (255 - v) * 0.6); }
+  ca = readable(ca); cb = readable(cb);
+  const r = document.documentElement.style; r.setProperty('--a', toHex(ca)); r.setProperty('--b', toHex(cb)); r.setProperty('--a-ink', lumi(ca) > 0.45 ? '#000' : '#fff'); r.setProperty('--b-ink', lumi(cb) > 0.45 ? '#000' : '#fff');
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => M && render());
 let M = null;
 const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('wvb.' + k)) ?? d; } catch { return d; } }, set: (k, v) => localStorage.setItem('wvb.' + k, JSON.stringify(v)) };
 const S = { tab: 'match', a: null, b: null, site: 'neutral', side: 'a', ov: LS.get('ov', {}), tot: null, spr: null, ml: ['', ''], bracket: null };
@@ -175,7 +192,7 @@ function renderMatch(v) {
     '<h2>Total points</h2><div class="card">' + pmfChart('totc', tx, tp, S.tot + .5, 'var(--tx3)', 'var(--green)') +
     '<div class="linebig" id="totl"></div><input class="slider" id="tots" type="range" min="' + tx[0] + '" max="' + tx[tx.length - 1] + '" step="1" value="' + S.tot + '">' +
     '<div class="ou"><div><b id="toto"></b><span id="totoo"></span></div><div><b id="totu"></b><span id="totuo"></span></div></div><div class="note">Median ' + r.med + ' · mean ' + r.meanT.toFixed(0) + ' · drag to set the line</div></div>' +
-    '<h2>Point spread</h2><div class="card">' + pmfChart('sprc', mx_, mp, S.spr + .5, CB, CA) +
+    '<h2>Point spread</h2><div class="card">' +
     '<div class="linebig" id="sprl"></div><input class="slider" id="sprs" type="range" min="' + mx_[0] + '" max="' + mx_[mx_.length - 1] + '" step="1" value="' + S.spr + '">' +
     '<div class="ou"><div><b id="spra" style="color:' + CA + '"></b><span id="spraa"></span></div><div><b id="sprb" style="color:' + CB + '"></b><span id="sprbb"></span></div></div>' +
     '<div class="note">Mean margin ' + esc(A.name) + ' ' + sgn(r.meanM) + '. Known bias: favourites cover about 3 points less often than shown.</div></div>' +
@@ -192,7 +209,6 @@ function renderMatch(v) {
     const L = +$('#sprs').value; S.spr = L; const pa = r.coverA(L + .5), line = L + .5;
     $('#sprl').textContent = A.name + ' ' + (line > 0 ? '−' : '+') + Math.abs(line) + '  /  ' + B.name + ' ' + (line > 0 ? '+' : '−') + Math.abs(line);
     $('#spra').textContent = pct(pa); $('#spraa').textContent = A.name + ' covers · ' + american(pa); $('#sprb').textContent = pct(1 - pa); $('#sprbb').textContent = B.name + ' covers · ' + american(1 - pa);
-    updatePmf($('#sprc'), mx_, line);
   }
   updTot(); updSpr();
   $('#tots').addEventListener('input', updTot); $('#sprs').addEventListener('input', updSpr);
@@ -216,36 +232,47 @@ function statLine(p) {
   return b.kps.toFixed(2) + ' k/s · ' + (b.eff == null ? '—' : b.eff.toFixed(3).replace('0.', '.')) + ' · ' + b.bps.toFixed(2) + ' blk/s · ' + b.sp + ' sets';
 }
 function renderLineups(v) {
-  const tid = S.side === 'a' ? S.a : S.b, T = team(tid), col = S.side === 'a' ? CA : CB;
+  const tid = S.side === 'a' ? S.a : S.b, T = team(tid), col = S.side === 'a' ? CA : CB, ink = S.side === 'a' ? 'var(--a-ink)' : 'var(--b-ink)';
   const r = cur(), d0 = dflt(), L = S.side === 'a' ? r.la : r.lb;
   const rows = L.rows.filter((p) => p.full >= 0.05 || p.lock || p.last || (p.box && p.box.sp > 0) || p.ov);
   rows.sort((x, y) => (y.e - x.e) || (y.full - x.full));
   const inL = rows.filter((p) => p.e >= 0.25), bench = rows.filter((p) => p.e < 0.25);
   const dl = r.pA - d0.pA;
-  const pr = (p) => {
-    const st = p.ov || 'auto';
-    const autoTxt = p.auto === 0 ? 'out' : p.auto >= p.full - 1e-9 ? 'in' : Math.round(p.auto * 100) + '%';
-    const fl = p.ov ? '<span class="flag pill pa">your edit</span>' : p.flag === 'out' ? '<span class="flag pill pr">assumed out</span>' : p.flag === 'part' ? '<span class="flag pill py">part-time</span>' : '';
-    return '<div class="li pl" data-i="' + p.i + '"><div class="top"><div class="av" style="background:' + col + '">' + initials(p.fn + ' ' + p.ln) + '</div><div class="grow"><div class="nm">' + esc(p.fn + ' ' + p.ln) + fl + '</div><div class="st">' + esc(p.pos || '—') + ' · ' + esc(statLine(p)) + '</div></div>' +
-      '<div class="v" style="min-width:64px"><span class="pill ' + (p.wp >= 0 ? 'pg' : 'pr') + '">' + sgn(p.wp) + '</span><small>value</small></div></div>' +
-      '<div class="share"><i style="width:' + Math.min(p.e, 1.05) * 100 / 1.05 + '%;background:' + col + '"></i><em style="left:' + Math.min(p.full, 1.05) * 100 / 1.05 + '%"></em></div>' +
-      '<div class="row tiny" style="justify-content:space-between;margin-bottom:8px"><span>Counted ' + Math.round(p.e * 100) + '% of points · full role ' + Math.round(p.full * 100) + '%</span><span>' + (p.lock ? 'every-match starter' : p.key ? 'main player' : 'rotation') + '</span></div>' +
-      '<div class="ctl"><div class="seg"><button data-st="auto" class="' + (st === 'auto' ? 'on' : '') + '">Auto · ' + autoTxt + '</button><button data-st="in" class="in ' + (st === 'in' ? 'on' : '') + '">In</button><button data-st="out" class="out ' + (st === 'out' ? 'on' : '') + '">Out</button></div>' +
-      '<button class="iconbtn" data-swap="' + p.i + '" aria-label="swap"><svg viewBox="0 0 24 24"><path d="M4 7h13l-3-3M20 17H7l3 3"/></svg></button></div></div>';
-  };
-  v.innerHTML = '<div class="sticky"><h1 style="margin-bottom:8px">Lineups</h1><div class="seg" id="side" style="margin:0 0 8px"><button data-s="a" class="' + (S.side === 'a' ? 'on' : '') + '">' + esc(team(S.a).name) + (nEdits(S.a) ? ' •' : '') + '</button><button data-s="b" class="' + (S.side === 'b' ? 'on' : '') + '">' + esc(team(S.b).name) + (nEdits(S.b) ? ' •' : '') + '</button></div>' +
-    '<div class="delta">' + logo(team(S.a), 'xs') + '<div class="grow"><div class="tiny">' + esc(team(S.a).name) + ' win probability</div><b>' + pct(r.pA) + '</b> <span class="tiny" style="color:' + (dl >= 0 ? 'var(--green)' : 'var(--red)') + '">' + (Math.abs(dl) > 5e-4 ? sgn(dl * 100) + ' vs model default' : 'model default') + '</span></div><div class="v" style="text-align:right"><div class="tiny">lineup vs usual</div><b style="font-size:17px">' + sgn(L.adj * M.cfg.scale * 320, 1) + '</b><div class="tiny">pts, even match</div></div></div></div>' +
-    '<div class="note" style="margin-top:12px">Default = the lineup from ' + esc(T.name) + '\u2019s last match. Every-match starters and main players count fully if they played it and 0 if they didn\u2019t; others count at their usual share. Value = win-prob points she adds at her full role in an even match.</div>' +
-    '<div class="sec">Counted in · ' + inL.length + '</div><div class="list">' + inL.map(pr).join('') + '</div>' +
-    '<div class="sec">Rotation & bench · ' + bench.length + '</div><div class="list">' + bench.map(pr).join('') + '</div>' +
-    (nEdits(tid) ? '<button class="btn red" id="reset">Reset ' + esc(T.name) + ' to model default</button>' : '');
+  const chip = (p) => { const out = p.e === 0, full = p.e >= p.full - 1e-9; return '<span class="pill ' + (p.ov ? (out ? 'pr' : 'pg') : out ? 'pr' : full ? 'pg' : 'py') + '">' + (out ? 'Out' : full ? 'In' : Math.round(p.e / p.full * 100) + '%') + '</span>'; };
+  const row = (p) => '<button class="li" data-i="' + p.i + '"><div class="av" style="background:' + col + ';color:' + ink + '">' + initials(p.fn + ' ' + p.ln) + '</div><div class="k" style="text-align:left"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(p.fn + ' ' + p.ln) + (p.ov ? ' <span class="dot" style="background:var(--acc)"></span>' : p.flag === 'out' ? ' <span class="dot" style="background:var(--red)"></span>' : '') + '</div><div class="tiny">' + esc(p.pos || '—') + ' · ' + esc(shortStat(p)) + '</div></div>' + chip(p) + '<span class="sub" style="margin-left:2px">›</span></button>';
+  const open = S.benchOpen;
+  v.innerHTML = '<h1>Lineups</h1><div class="seg" id="side"><button data-s="a" class="' + (S.side === 'a' ? 'on' : '') + '">' + esc(team(S.a).name) + (nEdits(S.a) ? ' •' : '') + '</button><button data-s="b" class="' + (S.side === 'b' ? 'on' : '') + '">' + esc(team(S.b).name) + (nEdits(S.b) ? ' •' : '') + '</button></div>' +
+    '<div class="delta">' + logo(team(S.a), 'xs') + '<div class="grow"><div class="tiny">' + esc(team(S.a).name) + ' wins</div><b>' + pct(r.pA) + '</b></div><div style="text-align:right"><span class="tiny" style="color:' + (Math.abs(dl) > 5e-4 ? (dl >= 0 ? 'var(--green)' : 'var(--red)') : 'var(--tx2)') + ';font-weight:700;font-size:15px">' + (Math.abs(dl) > 5e-4 ? sgn(dl * 100) + ' pts' : 'model default') + '</span></div></div>' +
+    '<div class="sec">Lineup · ' + inL.length + '</div><div class="list">' + inL.map(row).join('') + '</div>' +
+    '<button class="sec" id="bench" style="display:flex;width:100%;justify-content:space-between"><span>Rotation & bench · ' + bench.length + '</span><span>' + (open ? 'Hide' : 'Show') + '</span></button>' + (open ? '<div class="list">' + bench.map(row).join('') + '</div>' : '') +
+    (nEdits(tid) ? '<button class="btn red" id="reset">Reset ' + esc(T.name) + '</button>' : '');
   v.querySelectorAll('#side button').forEach((b) => b.addEventListener('click', () => { S.side = b.dataset.s; haptic(); render(); }));
-  v.querySelectorAll('.pl').forEach((el) => {
-    const i = +el.dataset.i;
-    el.querySelectorAll('[data-st]').forEach((b) => b.addEventListener('click', () => setOv(tid, i, b.dataset.st)));
-  });
-  v.querySelectorAll('[data-swap]').forEach((b) => b.addEventListener('click', () => swapSheet(tid, +b.dataset.swap)));
+  v.querySelectorAll('.li[data-i]').forEach((el) => el.addEventListener('click', () => playerSheet(tid, +el.dataset.i)));
+  $('#bench').addEventListener('click', () => { S.benchOpen = !S.benchOpen; const y = scrollY; render(); scrollTo(0, y); });
   const rs = $('#reset'); rs && rs.addEventListener('click', () => { delete S.ov[tid]; save(); haptic(); toast('Reset to model default'); render(); });
+}
+function shortStat(p) {
+  const b = p.box; if (!b) return 'no stats';
+  const pos = (p.pos || '').toUpperCase();
+  if (pos.startsWith('S')) return b.aps.toFixed(1) + ' ast/set';
+  if (pos === 'L' || pos === 'DS') return b.dps.toFixed(2) + ' digs/set';
+  return b.kps.toFixed(2) + ' kills/set';
+}
+function playerSheet(tid, i) {
+  const col = tid === S.a ? CA : CB, ink = tid === S.a ? 'var(--a-ink)' : 'var(--b-ink)';
+  const p = lineup(M, tid, ovOf(tid)).rows[i], b = p.box, st = p.ov || 'auto';
+  const autoTxt = p.auto === 0 ? 'out' : p.auto >= p.full - 1e-9 ? 'in' : Math.round(p.auto * 100) + '%';
+  const why = p.ov ? 'Your edit.' : p.flag === 'out' ? 'Assumed out: a regular who did not play her team\u2019s last match.' : p.flag === 'part' ? 'Counted part-time: started the last match but does not start every match.' : p.lock ? 'Every-match starter.' : p.key ? 'Main player (50%+ of points when she plays).' : 'Rotation player, counted at her usual share.';
+  const cell = (k, v) => '<div style="background:var(--card2);border-radius:12px;padding:10px;text-align:center"><b style="font-size:20px;font-variant-numeric:tabular-nums">' + v + '</b><div class="tiny">' + k + '</div></div>';
+  const grid = b ? '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0">' + cell('kills/set', b.kps.toFixed(2)) + cell('hitting', b.eff == null ? '—' : b.eff.toFixed(3).replace('0.', '.')) + cell('blocks/set', b.bps.toFixed(2)) + cell('digs/set', b.dps.toFixed(2)) + cell('assists/set', b.aps.toFixed(1)) + cell('sets', b.sp) + '</div>' : '<div class="note">No 2026 box score line.</div>';
+  openSheet('<div class="row" style="margin:6px 0 4px"><div class="av" style="width:52px;height:52px;font-size:18px;background:' + col + ';color:' + ink + '">' + initials(p.fn + ' ' + p.ln) + '</div><div class="grow"><h3 style="margin:0">' + esc(p.fn + ' ' + p.ln) + '</h3><div class="sub">' + esc(p.pos || '—') + ' · ' + esc(team(tid).name) + '</div></div><div class="v" style="text-align:right"><span class="pill ' + (p.wp >= 0 ? 'pg' : 'pr') + '" style="font-size:16px">' + sgn(p.wp) + '</span><div class="tiny">value</div></div></div>' +
+    '<div class="note">' + why + '</div>' + grid +
+    '<div class="share"><i style="width:' + Math.min(p.e, 1.05) * 100 / 1.05 + '%;background:' + col + '"></i><em style="left:' + Math.min(p.full, 1.05) * 100 / 1.05 + '%"></em></div><div class="tiny" style="margin-bottom:12px">Counted for ' + Math.round(p.e * 100) + '% of points · ' + Math.round(p.full * 100) + '% when she plays</div>' +
+    '<div class="ctl"><div class="seg" id="pst"><button data-st="auto" class="' + (st === 'auto' ? 'on' : '') + '">Auto · ' + autoTxt + '</button><button data-st="in" class="in ' + (st === 'in' ? 'on' : '') + '">In</button><button data-st="out" class="out ' + (st === 'out' ? 'on' : '') + '">Out</button></div></div>' +
+    '<button class="btn" id="pswap">Swap with another player</button><div class="note">Value = win-probability points she adds at her full role in an even match.</div>', (bd) => {
+    bd.querySelectorAll('#pst button').forEach((x) => x.addEventListener('click', () => { setOv(tid, i, x.dataset.st); playerSheet(tid, i); }));
+    $('#pswap', bd).addEventListener('click', () => swapSheet(tid, i));
+  });
 }
 function setOv(tid, i, st) {
   const o = { ...ovOf(tid) }; if (st === 'auto') delete o[i]; else o[i] = st;
@@ -361,12 +388,9 @@ function renderBracket(v) {
 
 // ---------- ABOUT ----------
 function renderAbout(v) {
-  const cal = M.calib || [];
-  const chart = lineChart([{ pts: cal.map((c) => [c[0] * 100, c[1] * 100]), col: CA, dots: true, r: 5, op: .9 }], { x0: 50, x1: 100, y0: 45, y1: 100, h: 230, diag: true, hlines: [{ y: 50, label: '50' }, { y: 75, label: '75', dash: 1 }, { y: 100, label: '100' }], xlabels: [50, 60, 70, 80, 90, 100].map((x) => ({ x, t: x + '%' })) });
   const nE = Object.keys(S.ov).length;
   v.innerHTML = '<h1>About</h1><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + '</div>' +
-    '<h2>Is it calibrated?</h2><div class="card">' + chart + '<div class="note">Every 2024–26 match priced before it was played (15,188), in 2-point bins: model win % (across) vs actual (up). On the dashed line = perfect.</div></div>' +
-    '<h2>How it works</h2><div class="card sub" style="font-size:15px">Each team has a rating from its share of points won, adjusted for opponent and for who was on the court, with recent matches counting more (60-day half-life). A small nudge uses how a team wins points (kill %, ace rate, aces allowed). A rally-by-rally engine turns the strength gap into set scores, total points and margins, mixing over rating uncertainty and match-night form.<br><br>Lineups: the default is the lineup of each team\u2019s last match. Mark players In/Out or swap them on the Lineups tab; edits are saved per team and also apply to the bracket.<br><br>Data updates only when you ask Bob to refresh it.</div>' +
+
     (nE ? '<button class="btn red" id="resetall">Reset all lineup edits (' + nE + ' teams)</button>' : '') +
     '<div class="note" style="text-align:center;margin-top:20px">Fair prices, no margin. Not betting advice.</div>';
   const ra = $('#resetall'); ra && ra.addEventListener('click', () => { S.ov = {}; save(); S.bracket = null; toast('All edits cleared'); render(); });
@@ -374,7 +398,7 @@ function renderAbout(v) {
 
 // ---------- shell ----------
 function render() {
-  const v = $('#view');
+  const v = $('#view'); teamColors();
   ({ match: renderMatch, lineups: renderLineups, compare: renderCompare, bracket: renderBracket, about: renderAbout })[S.tab](v);
 }
 function go(tab) { if (S.tab !== tab) { if (tab !== 'bracket' && S.tab !== 'bracket') {} } S.tab = tab; document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab)); scrollTo(0, 0); haptic(); if (tab === 'bracket') S.bracket = null; render(); }
