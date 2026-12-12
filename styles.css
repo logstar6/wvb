@@ -194,3 +194,43 @@ button.sec{background:none;color:var(--tx2)}
 .oin .sgn{width:44px;height:46px;border-radius:12px;background:var(--card2);font-size:22px;font-weight:700;color:var(--acc);flex:none}
 .oin .unit{font-size:18px;color:var(--tx2);padding-right:6px}
 .cres{font-size:15px;margin:8px 4px 4px;font-variant-numeric:tabular-nums}
+
+/* v3: smaller upcoming cards */
+.games{gap:8px}
+.game{padding:8px 10px;gap:3px;border-radius:12px;border-width:1.5px}
+.game .gd{font-size:10.5px}
+.game .gt{font-size:14px;gap:6px}
+.game .logo.xs{width:20px;height:20px}
+/* mini matchup bar */
+.mbar{display:block;width:calc(100% + 32px);position:sticky;top:0;z-index:8;margin:calc(-1 * (var(--sat) + 8px)) -16px 4px;padding:calc(var(--sat) + 8px) 16px 8px;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-bottom:.5px solid var(--sep);text-align:left;animation:none!important}
+.mrow{display:flex;align-items:center;gap:7px;font-size:15px}
+.mrow .mn{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.mrow .mn.r{text-align:right}
+.mrow b{font-size:17px;font-variant-numeric:tabular-nums}
+.mrow .mv{color:var(--tx3);font-size:12px}
+.msub{font-size:12px;color:var(--tx2);text-align:center;margin-top:2px}
+.hint{font-size:13px;color:var(--tx2);margin:-4px 4px 10px}
+.tip{border:1px solid color-mix(in srgb,var(--acc) 45%,transparent);position:relative}
+.tip ol{margin:6px 0 6px;padding-left:20px;font-size:15px}
+.tip li{margin:3px 0}
+.tipx{position:absolute;right:12px;top:12px;color:var(--acc);font-weight:600;font-size:15px}
+.next2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+.next2 .btn{margin:0}
+/* converter (same as the Odds app) */
+.oc .ocr{gap:10px;min-height:64px}
+.oc label{flex:0 0 96px;color:var(--tx2);font-size:15px;transition:color .15s}
+.oc input{all:unset;flex:1;min-width:0;text-align:right;font-size:26px;font-weight:600;font-variant-numeric:tabular-nums;caret-color:var(--acc)}
+.oc input::placeholder{color:var(--tx3)}
+.oc .unit{color:var(--tx2);font-size:18px;width:18px}
+.oc .pm{width:36px;height:36px;border-radius:10px;background:var(--card2);font-size:18px;font-weight:700;flex:none}
+.oc .ocr.active label{color:var(--acc)}
+.oc .ocr.bad input{color:var(--red)}
+/* tab transitions */
+.view.fromR>*:not(.mbar){animation:inR .26s cubic-bezier(.2,.8,.2,1) both}
+.view.fromL>*:not(.mbar){animation:inL .26s cubic-bezier(.2,.8,.2,1) both}
+@keyframes inR{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:none}}
+@keyframes inL{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:none}}
+.game{padding:7px 9px;gap:2px}
+.gt2{display:flex;align-items:center;gap:6px;min-width:0}
+.lg2{display:flex;flex:none}.lg2 .logo.xs{width:18px;height:18px}.lg2 .logo+.logo{margin-left:3px}
+.gn{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gn i{font-style:normal;color:var(--tx3);font-weight:500}
