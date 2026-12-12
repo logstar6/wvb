@@ -211,7 +211,7 @@ function renderBetting(v) {
     '<div class="linebig" id="totl"></div><input class="slider" id="tots" type="range" min="' + tx[0] + '" max="' + tx[tx.length - 1] + '" step="1" value="' + S.tot + '">' +
     '<div class="ou"><div><b id="toto"></b><span id="totoo"></span></div><div><b id="totu"></b><span id="totuo"></span></div></div><div class="note">Median ' + r.med + ' · drag to set the line</div></div>' +
     '<h2>Odds converter</h2><div class="list oc"><div class="li ocr" data-k="am"><label for="ocam">American</label><button class="pm" id="ocpm" aria-label="toggle sign">±</button><input id="ocam" inputmode="decimal" placeholder="-110" autocomplete="off"></div>' +
-    '<div class="li ocr" data-k="pct"><label for="ocpct">Implied</label><input id="ocpct" inputmode="decimal" placeholder="52.38" autocomplete="off"><span class="unit">%</span></div></div><div class="note">Type in either box; the other updates.</div>';
+    '<div class="li ocr" data-k="pct"><label for="ocpct">Implied</label><input id="ocpct" inputmode="decimal" placeholder="52.38" autocomplete="off"><span class="unit">%</span></div></div><div class="note">Type in either box; the other updates.</div><div id="brk"></div><div id="abt"></div>';
   function updTot() {
     const L = +$('#tots').value; S.tot = L; const o = r.overT(L + .5);
     $('#totl').textContent = 'Line ' + (L + .5); $('#toto').textContent = pct(o); $('#totoo').textContent = 'Over · ' + american(o); $('#totu').textContent = pct(1 - o); $('#totuo').textContent = 'Under · ' + american(1 - o);
@@ -233,6 +233,7 @@ function renderBetting(v) {
   for (const k in F) { F[k].addEventListener('input', () => upd(k)); F[k].addEventListener('focus', () => F[k].select()); }
   $('#ocpm').addEventListener('click', () => { let x = F.am.value.trim(); x = x.startsWith('-') ? '+' + x.slice(1) : x.startsWith('+') ? '-' + x.slice(1) : '-' + x; F.am.value = x; haptic(); upd('am'); });
   if (S.oc.v) { F[S.oc.k].value = S.oc.v; upd(S.oc.k); }
+  fillBracket($('#brk')); fillAbout($('#abt'));
 }
 const mrow = (k, p, side, sub) => '<div class="li"><div class="k"><div style="font-weight:600">' + esc(k) + '</div><div class="tiny">' + esc(sub) + '</div></div><div class="v"><span class="pill ' + (side === 'a' ? 'pa' : side === 'b' ? 'pb' : 'pg') + '">' + pct(p) + '</span><small>' + american(p) + '</small></div></div>';
 const kv = (k, v) => '<div class="li"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div></div>';
@@ -428,28 +429,30 @@ function simBracket(N = 20000) {
   }
   return alive.map((id) => ({ id, f4: counts.get(id)[0] / N, fin: counts.get(id)[1] / N, ch: counts.get(id)[2] / N })).sort((x, y) => y.ch - x.ch);
 }
-function renderBracket(v) {
-  if (!bracketGames().length) { v.innerHTML = '<h1>Bracket</h1><div class="card sub">No bracket in this data export.</div>'; return; }
+function fillBracket(el) {   // championship odds section (shown at the bottom of Betting)
+  if (!el) return;
+  if (!bracketGames().length) { el.innerHTML = ''; return; }
   const res = S.bracket;
   const rows = res ? res.map((r, i) => '<div class="li" style="display:block"><div class="row">' + logo(team(r.id), 'xs') + '<b class="grow">' + esc(team(r.id).name) + '</b><b style="font-size:20px;font-variant-numeric:tabular-nums">' + pct(r.ch) + '</b></div>' +
-    '<div class="share" style="margin:8px 0 6px"><i class="grow-x" style="width:' + (r.ch / res[0].ch * 100) + '%;background:' + (i === 0 ? 'var(--green)' : CA) + '"></i></div><div class="row tiny" style="justify-content:space-between"><span>Final Four ' + pct(r.f4, 0) + '</span><span>Title match ' + pct(r.fin, 0) + '</span><span>Fair ' + american(r.ch) + '</span></div></div>').join('') : '';
+    '<div class="share" style="margin:8px 0 6px"><i class="grow-x" style="width:' + (r.ch / res[0].ch * 100) + '%;background:' + (i === 0 ? 'var(--green)' : 'var(--acc)') + '"></i></div><div class="row tiny" style="justify-content:space-between"><span>Final Four ' + pct(r.f4, 0) + '</span><span>Title match ' + pct(r.fin, 0) + '</span><span>Fair ' + american(r.ch) + '</span></div></div>').join('') : '';
   const live = bracketGames().filter((x) => x.pos >= 300).sort((a, b) => a.pos - b.pos);
   const gm = live.map((x) => '<div class="li"><div class="k"><div class="tiny">' + roundName(x.pos) + ' · ' + dshort(x.date) + '</div>' + (x.teams.length ? x.teams.map((t) => '<div style="font-weight:' + (t.win ? 800 : 500) + ';opacity:' + (x.state === 'F' && !t.win ? .45 : 1) + '">' + (t.seed ? '<span class="tiny">' + t.seed + '</span> ' : '') + esc(t.name) + (t.win ? ' ✓' : '') + '</div>').join('') : '<div class="sub">TBD</div>') + '</div><div class="v"><small>' + (x.state === 'F' ? 'final' : 'upcoming') + '</small></div></div>').join('');
-  v.innerHTML = '<h1>Bracket</h1><div class="note">Championship odds from ' + (res ? '20,000' : '—') + ' simulations. Each run draws one set of team ratings (a team better than rated is better every round). Regionals are at the #1 seed; Final Four neutral. Your lineup edits apply.</div>' +
+  el.innerHTML = '<h2>Championship odds</h2><div class="hint">20,000 simulations of the rest of the NCAA tournament. Your lineup edits apply.</div>' +
     (res ? '<div class="list">' + rows + '</div>' : '<div class="card row"><div class="spin" style="width:22px;height:22px"></div><span class="sub">Simulating…</span></div>') +
-    '<button class="btn" id="rerun">Re-run simulation</button><h2>Games</h2><div class="list">' + gm + '</div><div class="note">Bracket fetched ' + esc(M.bracket.fetched || '') + '.</div>';
-  $('#rerun').addEventListener('click', () => { S.bracket = null; render(); setTimeout(() => { S.bracket = simBracket(); render(); }, 30); });
-  if (!res) setTimeout(() => { S.bracket = simBracket(); if (S.tab === 'bracket') render(); }, 30);
+    '<button class="btn" id="rerun">Re-run simulation</button>' +
+    '<details class="inp"><summary>Tournament games ›</summary><div class="list">' + gm + '</div><div class="note">Bracket fetched ' + esc(M.bracket.fetched || '') + '. Regionals at the #1 seed, Final Four neutral.</div></details>';
+  $('#rerun', el).addEventListener('click', () => { S.bracket = null; fillBracket(el); setTimeout(() => { S.bracket = simBracket(); fillBracket(el); }, 30); });
+  if (!res) setTimeout(() => { if (!document.body.contains(el)) return; S.bracket = simBracket(); fillBracket(el); }, 30);
 }
 
 // ---------- ABOUT ----------
-function renderAbout(v) {
+function fillAbout(el) {   // app / data info, at the very bottom of Betting
+  if (!el) return;
   const nE = Object.keys(S.ov).length;
-  v.innerHTML = '<h1>About</h1><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612121003-mxkux2ut') + '</div>' +
-
+  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612121003-mxkv3kto') + '</div>' +
     (nE ? '<button class="btn red" id="resetall">Reset all lineup edits (' + nE + ' teams)</button>' : '') +
     '<div class="note" style="text-align:center;margin-top:20px">Fair prices, no margin. Not betting advice.</div>';
-  const ra = $('#resetall'); ra && ra.addEventListener('click', () => { S.ov = {}; save(); S.bracket = null; toast('All edits cleared'); render(); });
+  const ra = $('#resetall', el); ra && ra.addEventListener('click', () => { S.ov = {}; save(); S.bracket = null; toast('All edits cleared'); render(); });
 }
 
 // ---------- shell ----------
@@ -458,13 +461,13 @@ function miniBar() {
   return '<button class="mbar" id="mbar"><div class="mrow">' + logo(A, 'xs') + '<span class="mn">' + esc(A.name) + '</span><b style="color:var(--a)">' + pct(r.pA, 0) + '</b><span class="mv">v</span><b style="color:var(--b)">' + pct(1 - r.pA, 0) + '</b><span class="mn r">' + esc(B.name) + '</span>' + logo(B, 'xs') + '</div>' +
     '<div class="msub">' + esc(siteLabel()) + (ed && Math.abs(dl) > 5e-4 ? ' · your lineups ' + sgn(dl * 100) + ' pts' : '') + ' · <span style="color:var(--acc)">Change</span></div></button>';
 }
-const TABS = ['match', 'lineups', 'schedule', 'bracket', 'betting', 'about'];
+const TABS = ['match', 'lineups', 'schedule', 'betting'];
 function render() {
   const v = $('#view');
-  try { teamColors(); ({ match: renderMatch, lineups: renderLineups, schedule: renderSchedule, bracket: renderBracket, betting: renderBetting, about: renderAbout })[S.tab](v); if (S.tab !== 'match') { v.insertAdjacentHTML('afterbegin', miniBar()); $('#mbar').addEventListener('click', () => go('match')); } }
+  try { teamColors(); ({ match: renderMatch, lineups: renderLineups, schedule: renderSchedule, betting: renderBetting })[S.tab](v); if (S.tab !== 'match') { v.insertAdjacentHTML('afterbegin', miniBar()); $('#mbar').addEventListener('click', () => go('match')); } }
   catch (e) { console.error(e); v.innerHTML = '<h1>Oops</h1><div class="card sub">Something went wrong: ' + esc(e.message) + '</div><button class="btn" id="rst">Reset this screen</button>'; $('#rst').onclick = () => { S.ov = {}; save(); location.reload(); }; }
 }
-function go(tab) { const from = TABS.indexOf(S.tab), to = TABS.indexOf(tab); const vw = $('#view'); vw.classList.remove('fromL', 'fromR'); void vw.offsetWidth; if (from >= 0 && to >= 0 && from !== to) vw.classList.add(to > from ? 'fromR' : 'fromL'); S.tab = tab; document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab)); scrollTo(0, 0); haptic(); if (tab === 'bracket') S.bracket = null; render(); }
+function go(tab) { const from = TABS.indexOf(S.tab), to = TABS.indexOf(tab); const vw = $('#view'); vw.classList.remove('fromL', 'fromR'); void vw.offsetWidth; if (from >= 0 && to >= 0 && from !== to) vw.classList.add(to > from ? 'fromR' : 'fromL'); S.tab = tab; document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab)); scrollTo(0, 0); haptic(); if (tab === 'betting') S.bracket = null; render(); }
 document.querySelectorAll('.tabbar button').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab)));
 (() => { // swipe left / right to move between tabs
   let x0 = null, y0 = 0, t0 = 0;
