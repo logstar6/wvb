@@ -201,11 +201,6 @@ function renderMatch(v) {
     '<h2>Total points</h2><div class="card">' + pmfChart('totc', tx, tp, S.tot + .5, 'var(--tx3)', 'var(--green)') +
     '<div class="linebig" id="totl"></div><input class="slider" id="tots" type="range" min="' + tx[0] + '" max="' + tx[tx.length - 1] + '" step="1" value="' + S.tot + '">' +
     '<div class="ou"><div><b id="toto"></b><span id="totoo"></span></div><div><b id="totu"></b><span id="totuo"></span></div></div><div class="note">Median ' + r.med + ' · mean ' + r.meanT.toFixed(0) + ' · drag to set the line</div></div>' +
-    '<h2>Point spread</h2><div class="card">' +
-    '<div class="linebig" id="sprl"></div><input class="slider" id="sprs" type="range" min="' + mx_[0] + '" max="' + mx_[mx_.length - 1] + '" step="1" value="' + S.spr + '">' +
-    '<div class="ou"><div><b id="spra" style="color:' + CA + '"></b><span id="spraa"></span></div><div><b id="sprb" style="color:' + CB + '"></b><span id="sprbb"></span></div></div>' +
-    '<div class="note">Mean margin ' + esc(A.name) + ' ' + sgn(r.meanM) + '. Known bias: favourites cover about 3 points less often than shown.</div></div>' +
-    '<h2>Versus a book</h2><div class="card"><div class="ml"><input id="mlA" inputmode="numeric" placeholder="' + esc(A.name) + ' ML" value="' + esc(ml[0]) + '"><input id="mlB" inputmode="numeric" placeholder="' + esc(B.name) + ' ML" value="' + esc(ml[1]) + '"></div>' + (mkt || '<div class="note">Enter both moneylines (e.g. −240 and +190) to see the edge.</div>') + '</div>' +
     '<details class="inp"><summary>Model inputs ›</summary><div class="list">' +
     kv('Rating ' + A.name, sgn(A.r, 3)) + kv('Rating ' + B.name, sgn(B.r, 3)) + kv('Home court', sgn(r.hfa, 3)) + kv('Style nudge', sgn(r.nudge, 3)) +
     kv('Lineup vs average ' + A.name, sgn(r.la.adj, 3)) + kv('Lineup vs average ' + B.name, sgn(r.lb.adj, 3)) + kv('Uncertainty (sd)', Math.sqrt(r.var).toFixed(3)) + kv('Site', siteLabel()) + '</div></details>';
@@ -214,20 +209,14 @@ function renderMatch(v) {
     $('#totl').textContent = 'Line ' + (L + .5); $('#toto').textContent = pct(o); $('#totoo').textContent = 'Over · ' + american(o); $('#totu').textContent = pct(1 - o); $('#totuo').textContent = 'Under · ' + american(1 - o);
     updatePmf($('#totc'), tx, L + .5);
   }
-  function updSpr() {
-    const L = +$('#sprs').value; S.spr = L; const pa = r.coverA(L + .5), line = L + .5;
-    $('#sprl').textContent = A.name + ' ' + (line > 0 ? '−' : '+') + Math.abs(line) + '  /  ' + B.name + ' ' + (line > 0 ? '+' : '−') + Math.abs(line);
-    $('#spra').textContent = pct(pa); $('#spraa').textContent = A.name + ' covers · ' + american(pa); $('#sprb').textContent = pct(1 - pa); $('#sprbb').textContent = B.name + ' covers · ' + american(1 - pa);
-  }
-  updTot(); updSpr();
-  $('#tots').addEventListener('input', updTot); $('#sprs').addEventListener('input', updSpr);
+  updTot();
+  $('#tots').addEventListener('input', updTot);
   v.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => pickTeam(b.dataset.pick)));
   $('#swap').addEventListener('click', () => { [S.a, S.b] = [S.b, S.a]; S.site = S.site === 'a' ? 'b' : S.site === 'b' ? 'a' : 'neutral'; S.tot = S.spr = null; save(); haptic(); render(); });
   v.querySelectorAll('#site button').forEach((b) => b.addEventListener('click', () => { S.site = b.dataset.s; save(); haptic(); render(); }));
   v.querySelectorAll('[data-up]').forEach((b) => b.addEventListener('click', () => { const u = up[+b.dataset.up]; S.a = u.a; S.b = u.b; S.site = u.site; S.tot = S.spr = null; save(); haptic(); render(); const h = $('.hero'); h && requestAnimationFrame(() => scrollTo({ top: h.getBoundingClientRect().top + scrollY - 260, behavior: 'smooth' })); }));
   const gl = $('#goL'); gl && gl.addEventListener('click', () => go('lineups'));
-  const mlin = () => { S.ml = [$('#mlA').value.replace('−', '-'), $('#mlB').value.replace('−', '-')]; };
-  ['#mlA', '#mlB'].forEach((id) => $(id).addEventListener('change', () => { mlin(); const y = scrollY; render(); scrollTo(0, y); }));
+
 }
 const mrow = (k, p, side, sub) => '<div class="li"><div class="k"><div style="font-weight:600">' + esc(k) + '</div><div class="tiny">' + esc(sub) + '</div></div><div class="v"><span class="pill ' + (side === 'a' ? 'pa' : side === 'b' ? 'pb' : 'pg') + '">' + pct(p) + '</span><small>' + american(p) + '</small></div></div>';
 const kv = (k, v) => '<div class="li"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div></div>';
@@ -432,7 +421,7 @@ function renderBracket(v) {
 // ---------- ABOUT ----------
 function renderAbout(v) {
   const nE = Object.keys(S.ov).length;
-  v.innerHTML = '<h1>About</h1><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612121003-mxkm2waz') + '</div>' +
+  v.innerHTML = '<h1>About</h1><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612121003-mxkmdk7l') + '</div>' +
 
     (nE ? '<button class="btn red" id="resetall">Reset all lineup edits (' + nE + ' teams)</button>' : '') +
     '<div class="note" style="text-align:center;margin-top:20px">Fair prices, no margin. Not betting advice.</div>';
