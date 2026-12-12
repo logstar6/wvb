@@ -248,12 +248,13 @@ function renderLineups(v) {
   const inL = rows.filter((p) => p.e >= 0.25), bench = rows.filter((p) => p.e < 0.25);
   const dl = r.pA - d0.pA;
   const chip = (p) => { const out = p.e === 0, full = p.e >= p.full - 1e-9; return '<span class="pill ' + (p.ov ? (out ? 'pr' : 'pg') : out ? 'pr' : full ? 'pg' : 'py') + '">' + (out ? 'Out' : full ? 'In' : Math.round(p.e / p.full * 100) + '%') + '</span>'; };
-  const row = (p) => '<button class="li" data-i="' + p.i + '"><div class="av" style="background:' + col + ';color:' + ink + '">' + initials(p.fn + ' ' + p.ln) + '</div><div class="k" style="text-align:left"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(p.fn + ' ' + p.ln) + (p.ov ? ' <span class="dot" style="background:var(--acc)"></span>' : p.flag === 'out' ? ' <span class="dot" style="background:var(--red)"></span>' : '') + '</div><div class="tiny">' + esc(p.pos || '—') + ' · ' + esc(shortStat(p)) + '</div></div>' + pctPill(tid, p) + chip(p) + '<span class="sub" style="margin-left:2px">›</span></button>';
+  const row = (p) => '<button class="li lr" data-i="' + p.i + '"><div class="av" style="background:' + col + ';color:' + ink + '">' + initials(p.fn + ' ' + p.ln) + '</div><div class="k" style="text-align:left"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(p.fn + ' ' + p.ln) + (p.ov ? ' <span class="dot" style="background:var(--acc)"></span>' : p.flag === 'out' ? ' <span class="dot" style="background:var(--red)"></span>' : '') + '</div><div class="tiny">' + esc(p.pos || '—') + ' · ' + esc(shortStat(p)) + '</div></div>' + '<span class="cpct">' + pctPill(tid, p) + '</span><span class="cst">' + chip(p) + '</span><span class="chev">›</span></button>';
   const open = S.benchOpen;
+  const lhead = '<div class="li lr lhead"><span class="grow"></span><span class="cpct">Rating</span><span class="cst">Status</span><span class="chev"></span></div>';
   v.innerHTML = '<h1>Lineups</h1><div class="seg" id="side"><button data-s="a" class="' + (S.side === 'a' ? 'on' : '') + '">' + esc(team(S.a).name) + (nEdits(S.a) ? ' •' : '') + '</button><button data-s="b" class="' + (S.side === 'b' ? 'on' : '') + '">' + esc(team(S.b).name) + (nEdits(S.b) ? ' •' : '') + '</button></div>' +
     '<div class="delta">' + logo(team(S.a), 'xs') + '<div class="grow"><div class="tiny">' + esc(team(S.a).name) + ' wins</div><b>' + pct(r.pA) + '</b></div><div style="text-align:right"><span class="tiny" style="color:' + (Math.abs(dl) > 5e-4 ? (dl >= 0 ? 'var(--green)' : 'var(--red)') : 'var(--tx2)') + ';font-weight:700;font-size:15px">' + (Math.abs(dl) > 5e-4 ? sgn(dl * 100) + ' pts' : 'model default') + '</span></div></div>' +
-    '<div class="sec">Lineup · ' + inL.length + '</div><div class="list">' + inL.map(row).join('') + '</div>' +
-    '<button class="sec" id="bench" style="display:flex;width:100%;justify-content:space-between"><span>Rotation & bench · ' + bench.length + '</span><span>' + (open ? 'Hide' : 'Show') + '</span></button>' + (open ? '<div class="list">' + bench.map(row).join('') + '</div>' : '') +
+    '<div class="sec">Lineup · ' + inL.length + '</div><div class="list">' + lhead + inL.map(row).join('') + '</div>' +
+    '<button class="sec" id="bench" style="display:flex;width:100%;justify-content:space-between"><span>Rotation & bench · ' + bench.length + '</span><span>' + (open ? 'Hide' : 'Show') + '</span></button>' + (open ? '<div class="list">' + lhead + bench.map(row).join('') + '</div>' : '') +
     (nEdits(tid) ? '<button class="btn red" id="reset">Reset ' + esc(T.name) + '</button>' : '');
   v.querySelectorAll('#side button').forEach((b) => b.addEventListener('click', () => { S.side = b.dataset.s; haptic(); render(); }));
   v.querySelectorAll('.li[data-i]').forEach((el) => el.addEventListener('click', () => playerSheet(tid, +el.dataset.i)));
@@ -271,7 +272,7 @@ function warPct(tid, i) {     // percentile of the player's value (WAR at her fu
   return Math.max(1, Math.min(99, Math.round(lo / P.length * 100)));
 }
 const pctCls = (q) => (q >= 90 ? 'q5' : q >= 75 ? 'q4' : q >= 50 ? 'q3' : q >= 25 ? 'q2' : 'q1');
-const pctPill = (tid, p, big) => { const q = warPct(tid, p.i); return '<span class="wpct ' + pctCls(q) + (big ? ' big' : '') + '">' + ord(q) + '</span>'; };
+const pctPill = (tid, p, big) => { const q = warPct(tid, p.i); return '<span class="wpct ' + pctCls(q) + (big ? ' big' : '') + '">' + q + '</span>'; };
 function shortStat(p) {
   const b = p.box; if (!b) return 'no stats';
   const pos = (p.pos || '').toUpperCase();
@@ -286,11 +287,11 @@ function playerSheet(tid, i) {
   const why = p.ov ? 'Your edit.' : p.flag === 'out' ? 'Assumed out: a regular who did not play her team\u2019s last match.' : p.flag === 'part' ? 'Counted part-time: started the last match but does not start every match.' : p.lock ? 'Every-match starter.' : p.key ? 'Main player (50%+ of points when she plays).' : 'Rotation player, counted at her usual share.';
   const cell = (k, v) => '<div style="background:var(--card2);border-radius:12px;padding:10px;text-align:center"><b style="font-size:20px;font-variant-numeric:tabular-nums">' + v + '</b><div class="tiny">' + k + '</div></div>';
   const grid = b ? '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0">' + cell('kills/set', b.kps.toFixed(2)) + cell('hitting', b.eff == null ? '—' : b.eff.toFixed(3).replace('0.', '.')) + cell('blocks/set', b.bps.toFixed(2)) + cell('digs/set', b.dps.toFixed(2)) + cell('assists/set', b.aps.toFixed(1)) + cell('sets', b.sp) + '</div>' : '<div class="note">No 2026 box score line.</div>';
-  openSheet('<div class="row" style="margin:6px 0 4px"><div class="av" style="width:52px;height:52px;font-size:18px;background:' + col + ';color:' + ink + '">' + initials(p.fn + ' ' + p.ln) + '</div><div class="grow"><h3 style="margin:0">' + esc(p.fn + ' ' + p.ln) + '</h3><div class="sub">' + esc(p.pos || '—') + ' · ' + esc(team(tid).name) + '</div></div><div class="v" style="text-align:right">' + pctPill(tid, p, true) + '<div class="tiny">WAR pct · ' + sgn(p.wp) + '</div></div></div>' +
+  openSheet('<div class="row" style="margin:6px 0 4px"><div class="av" style="width:52px;height:52px;font-size:18px;background:' + col + ';color:' + ink + '">' + initials(p.fn + ' ' + p.ln) + '</div><div class="grow"><h3 style="margin:0">' + esc(p.fn + ' ' + p.ln) + '</h3><div class="sub">' + esc(p.pos || '—') + ' · ' + esc(team(tid).name) + '</div></div><div class="v" style="text-align:right">' + pctPill(tid, p, true) + '<div class="tiny">rating, value ' + sgn(p.wp) + '</div>' +
     '<div class="note">' + why + '</div>' + grid +
     '<div class="share"><i style="width:' + Math.min(p.e, 1.05) * 100 / 1.05 + '%;background:' + col + '"></i><em style="left:' + Math.min(p.full, 1.05) * 100 / 1.05 + '%"></em></div><div class="tiny" style="margin-bottom:12px">Counted for ' + Math.min(100, Math.round(p.e * 100)) + '% of points · ' + Math.min(100, Math.round(p.full * 100)) + '% when she plays</div>' +
     '<div class="ctl"><div class="seg" id="pst"><button data-st="auto" class="' + (st === 'auto' ? 'on' : '') + '">Auto · ' + autoTxt + '</button><button data-st="in" class="in ' + (st === 'in' ? 'on' : '') + '">In</button><button data-st="out" class="out ' + (st === 'out' ? 'on' : '') + '">Out</button></div></div>' +
-    '<button class="btn" id="pswap">Swap with another player</button><div class="note">WAR pct = where her value ranks among D1 regulars (20+ sets). Value = win-probability points she adds at her full role in an even match.</div>', (bd) => {
+    '<button class="btn" id="pswap">Swap with another player</button><div class="note">Rating = percentile of her value among D1 regulars (20+ sets); 99 = top 1%. Value = win-probability points she adds at her full role in an even match.</div>', (bd) => {
     bd.querySelectorAll('#pst button').forEach((x) => x.addEventListener('click', () => { setOv(tid, i, x.dataset.st); playerSheet(tid, i); }));
     $('#pswap', bd).addEventListener('click', () => swapSheet(tid, i));
   });
@@ -431,7 +432,7 @@ function renderBracket(v) {
 // ---------- ABOUT ----------
 function renderAbout(v) {
   const nE = Object.keys(S.ov).length;
-  v.innerHTML = '<h1>About</h1><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612120856-mxkjgbpd') + '</div>' +
+  v.innerHTML = '<h1>About</h1><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612120856-mxkjvvud') + '</div>' +
 
     (nE ? '<button class="btn red" id="resetall">Reset all lineup edits (' + nE + ' teams)</button>' : '') +
     '<div class="note" style="text-align:center;margin-top:20px">Fair prices, no margin. Not betting advice.</div>';

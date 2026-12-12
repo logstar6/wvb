@@ -178,3 +178,12 @@ button.sec{background:none;color:var(--tx2)}
 .sr .sx svg{width:16px;height:16px;stroke:var(--tx3);fill:none;stroke-width:2.2;stroke-linecap:round}
 .sr.open .sx,.sched.all .sx{background:var(--card2)}.sr.open .sx svg,.sched.all .sx svg{stroke:var(--acc)}
 .ncaa{font-style:normal;font-size:10px;font-weight:800;color:var(--acc);border:1px solid var(--acc);border-radius:4px;padding:0 3px;vertical-align:1px}
+.lr{min-height:48px;padding:8px 12px;gap:10px;font-size:15px}
+.lr .av{width:32px;height:32px;font-size:11px}
+.lr .tiny{font-size:12px}
+.cpct{width:44px;flex:none;display:flex;justify-content:center}
+.cst{width:46px;flex:none;display:flex;justify-content:center}
+.cpct .wpct{margin:0;min-width:36px;font-size:14px;padding:3px 0}
+.cst .pill{font-size:12px;padding:3px 8px}
+.chev{width:8px;flex:none;color:var(--tx3);font-size:17px}
+.lhead{min-height:0;padding-top:8px;padding-bottom:6px;font-size:11px;font-weight:700;color:var(--tx2);text-transform:uppercase;letter-spacing:.3px}
