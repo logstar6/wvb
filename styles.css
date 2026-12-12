@@ -152,3 +152,10 @@ details.inp summary::-webkit-details-marker{display:none}
 .av{border:1px solid rgba(127,127,127,.25)}
 button.sec{background:none;color:var(--tx2)}
 .delta{margin-top:4px}
+.games{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 4px}
+.game{background:var(--card);border-radius:16px;padding:12px;text-align:left;display:flex;flex-direction:column;gap:7px;border:2px solid transparent;transition:transform .15s,border-color .2s}
+.game:active{transform:scale(.97)}
+.game.on{border-color:var(--acc)}
+.game .gd{font-size:12px;font-weight:600;color:var(--tx2);text-transform:uppercase;letter-spacing:.3px}
+.game .gt{display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden}
+.game .gt span{overflow:hidden;text-overflow:ellipsis}

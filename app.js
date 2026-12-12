@@ -173,7 +173,8 @@ function renderMatch(v) {
   const dl = pA - d0.pA;
   v.innerHTML =
     '<h1>Matchup</h1>' +
-    (up.length ? '<div class="chips">' + up.map((u, i) => '<button class="chip' + (u.a === S.a && u.b === S.b ? ' on' : '') + '" data-up="' + i + '"><small>' + dshort(u.date) + '</small>' + esc(team(u.a).name) + ' v ' + esc(team(u.b).name) + '</button>').join('') + '</div>' : '') +
+    (up.length ? '<div class="sec" style="margin-top:4px">Upcoming games · ' + up.length + '</div><div class="games">' + up.map((u, i) => '<button class="game' + (u.a === S.a && u.b === S.b ? ' on' : '') + '" data-up="' + i + '"><div class="gd">' + dshort(u.date) + ' · ' + roundName(u.pos) + '</div>' +
+      [u.a, u.b].map((id) => '<div class="gt">' + logo(team(id), 'xs') + '<span>' + esc(team(id).name) + '</span></div>').join('') + '</button>').join('') + '</div><div class="sec">Or pick any two teams</div>' : '') +
     '<div class="teams"><button class="tpick" data-pick="a"><div class="bar" style="background:' + CA + '"></div>' + logo(A) + '<div class="nm">' + esc(A.name) + '</div><div class="meta">' + rec(A) + ' · #' + rank().get(A.id) + '</div></button>' +
     '<button class="swap" id="swap" aria-label="swap"><svg viewBox="0 0 24 24"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg></button>' +
     '<button class="tpick" data-pick="b"><div class="bar" style="background:' + CB + '"></div>' + logo(B) + '<div class="nm">' + esc(B.name) + '</div><div class="meta">' + rec(B) + ' · #' + rank().get(B.id) + '</div></button></div>' +
@@ -215,7 +216,7 @@ function renderMatch(v) {
   v.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => pickTeam(b.dataset.pick)));
   $('#swap').addEventListener('click', () => { [S.a, S.b] = [S.b, S.a]; S.site = S.site === 'a' ? 'b' : S.site === 'b' ? 'a' : 'neutral'; S.tot = S.spr = null; save(); haptic(); render(); });
   v.querySelectorAll('#site button').forEach((b) => b.addEventListener('click', () => { S.site = b.dataset.s; save(); haptic(); render(); }));
-  v.querySelectorAll('[data-up]').forEach((b) => b.addEventListener('click', () => { const u = up[+b.dataset.up]; S.a = u.a; S.b = u.b; S.site = u.site; S.tot = S.spr = null; save(); haptic(); render(); }));
+  v.querySelectorAll('[data-up]').forEach((b) => b.addEventListener('click', () => { const u = up[+b.dataset.up]; S.a = u.a; S.b = u.b; S.site = u.site; S.tot = S.spr = null; save(); haptic(); render(); const h = $('.hero'); h && requestAnimationFrame(() => scrollTo({ top: h.getBoundingClientRect().top + scrollY - 260, behavior: 'smooth' })); }));
   const gl = $('#goL'); gl && gl.addEventListener('click', () => go('lineups'));
   const mlin = () => { S.ml = [$('#mlA').value.replace('−', '-'), $('#mlB').value.replace('−', '-')]; };
   ['#mlA', '#mlB'].forEach((id) => $(id).addEventListener('change', () => { mlin(); const y = scrollY; render(); scrollTo(0, y); }));
