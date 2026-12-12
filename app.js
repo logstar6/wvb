@@ -53,7 +53,8 @@ const dflt = () => price(M, S.a, S.b, S.site, {}, {});
 
 // ---------- sheet ----------
 function openSheet(html, onMount) {
-  $('#sheet-body').innerHTML = html; $('#sheet').classList.add('open'); $('#sheet').setAttribute('aria-hidden', 'false');
+  const old = $('#sheet-body'), nb = old.cloneNode(false); old.replaceWith(nb);   // fresh node: no listeners left over from earlier sheets
+  nb.innerHTML = html; $('#sheet').classList.add('open'); $('#sheet').setAttribute('aria-hidden', 'false');
   $('#sheet-body').scrollTop = 0; onMount && onMount($('#sheet-body'));
 }
 function closeSheet() { $('#sheet').classList.remove('open'); $('#sheet').setAttribute('aria-hidden', 'true'); }
@@ -70,13 +71,14 @@ function pickTeam(which) {
   const all = [...M.teams].sort((x, y) => y.r - x.r);
   const rowHtml = (t) => '<button class="li" data-id="' + t.id + '" data-q="' + esc((t.name + ' ' + t.full + ' ' + t.conf).toLowerCase()) + '">' + logo(t, 'sm') +
     '<div class="k" style="text-align:left"><div style="font-weight:600">' + esc(t.name) + '</div><div class="tiny">' + esc(confName(t.conf)) + ' · ' + rec(t) + '</div></div><div class="v">#' + rank().get(t.id) + '<small>rating</small></div></button>';
-  openSheet('<h3>Choose ' + (which === 'a' ? 'first' : 'second') + ' team</h3><input class="search" placeholder="Search teams or conferences" autocomplete="off">' +
+  openSheet('<h3>Choose ' + (which === 'a' ? 'first' : which === 'b' ? 'second' : 'a') + ' team</h3><input class="search" placeholder="Search teams or conferences" autocomplete="off">' +
     (alive.length ? '<div class="sec">Still alive — NCAA tournament</div><div class="list al">' + alive.map((id) => rowHtml(team(id))).join('') + '</div>' : '') +
     '<div class="sec">All teams · by model rating</div><div class="list all">' + all.map(rowHtml).join('') + '</div>', (b) => {
     const inp = $('.search', b);
     inp.addEventListener('input', () => { const q = inp.value.trim().toLowerCase(); b.querySelectorAll('.li').forEach((li) => { li.style.display = !q || li.dataset.q.includes(q) ? '' : 'none'; }); });
     b.addEventListener('click', (e) => {
-      const li = e.target.closest('.li'); if (!li) return; const id = +li.dataset.id;
+      const li = e.target.closest('.li[data-id]'); if (!li) return; const id = +li.dataset.id; if (!M.teamIx.has(id)) return;
+      if (which === 's') { S.schedTeam = id; closeSheet(); haptic(); render(); return; }
       if (which === 'a') { if (id === S.b) S.b = S.a; S.a = id; } else { if (id === S.a) S.a = S.b; S.b = id; }
       S.tot = S.spr = null; save(); closeSheet(); haptic(); render();
     });
@@ -246,7 +248,7 @@ function renderLineups(v) {
   const inL = rows.filter((p) => p.e >= 0.25), bench = rows.filter((p) => p.e < 0.25);
   const dl = r.pA - d0.pA;
   const chip = (p) => { const out = p.e === 0, full = p.e >= p.full - 1e-9; return '<span class="pill ' + (p.ov ? (out ? 'pr' : 'pg') : out ? 'pr' : full ? 'pg' : 'py') + '">' + (out ? 'Out' : full ? 'In' : Math.round(p.e / p.full * 100) + '%') + '</span>'; };
-  const row = (p) => '<button class="li" data-i="' + p.i + '"><div class="av" style="background:' + col + ';color:' + ink + '">' + initials(p.fn + ' ' + p.ln) + '</div><div class="k" style="text-align:left"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(p.fn + ' ' + p.ln) + (p.ov ? ' <span class="dot" style="background:var(--acc)"></span>' : p.flag === 'out' ? ' <span class="dot" style="background:var(--red)"></span>' : '') + '</div><div class="tiny">' + esc(p.pos || '—') + ' · ' + esc(shortStat(p)) + '</div></div>' + chip(p) + '<span class="sub" style="margin-left:2px">›</span></button>';
+  const row = (p) => '<button class="li" data-i="' + p.i + '"><div class="av" style="background:' + col + ';color:' + ink + '">' + initials(p.fn + ' ' + p.ln) + '</div><div class="k" style="text-align:left"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(p.fn + ' ' + p.ln) + (p.ov ? ' <span class="dot" style="background:var(--acc)"></span>' : p.flag === 'out' ? ' <span class="dot" style="background:var(--red)"></span>' : '') + '</div><div class="tiny">' + esc(p.pos || '—') + ' · ' + esc(shortStat(p)) + '</div></div>' + pctPill(tid, p) + chip(p) + '<span class="sub" style="margin-left:2px">›</span></button>';
   const open = S.benchOpen;
   v.innerHTML = '<h1>Lineups</h1><div class="seg" id="side"><button data-s="a" class="' + (S.side === 'a' ? 'on' : '') + '">' + esc(team(S.a).name) + (nEdits(S.a) ? ' •' : '') + '</button><button data-s="b" class="' + (S.side === 'b' ? 'on' : '') + '">' + esc(team(S.b).name) + (nEdits(S.b) ? ' •' : '') + '</button></div>' +
     '<div class="delta">' + logo(team(S.a), 'xs') + '<div class="grow"><div class="tiny">' + esc(team(S.a).name) + ' wins</div><b>' + pct(r.pA) + '</b></div><div style="text-align:right"><span class="tiny" style="color:' + (Math.abs(dl) > 5e-4 ? (dl >= 0 ? 'var(--green)' : 'var(--red)') : 'var(--tx2)') + ';font-weight:700;font-size:15px">' + (Math.abs(dl) > 5e-4 ? sgn(dl * 100) + ' pts' : 'model default') + '</span></div></div>' +
@@ -258,6 +260,18 @@ function renderLineups(v) {
   $('#bench').addEventListener('click', () => { S.benchOpen = !S.benchOpen; const y = scrollY; render(); scrollTo(0, y); });
   const rs = $('#reset'); rs && rs.addEventListener('click', () => { delete S.ov[tid]; save(); haptic(); toast('Reset to model default'); render(); });
 }
+const ord = (n) => n + ((n % 100 >= 11 && n % 100 <= 13) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+function warPct(tid, i) {     // percentile of the player's value (WAR at her full role) among all D1 regulars (20+ sets played)
+  if (!M._pool) {
+    const pool = []; M._pv = new Map();
+    for (const t of M.teams) lineup(M, t.id).rows.forEach((p) => { M._pv.set(t.id + '|' + p.i, p.wp); if (p.box && p.box.sp >= 20) pool.push(p.wp); });
+    M._pool = pool.sort((x, y) => x - y);
+  }
+  const v = M._pv.get(tid + '|' + i), P = M._pool; let lo = 0, hi = P.length; while (lo < hi) { const m = (lo + hi) >> 1; if (P[m] < v) lo = m + 1; else hi = m; }
+  return Math.max(1, Math.min(99, Math.round(lo / P.length * 100)));
+}
+const pctCls = (q) => (q >= 90 ? 'q5' : q >= 75 ? 'q4' : q >= 50 ? 'q3' : q >= 25 ? 'q2' : 'q1');
+const pctPill = (tid, p, big) => { const q = warPct(tid, p.i); return '<span class="wpct ' + pctCls(q) + (big ? ' big' : '') + '">' + ord(q) + '</span>'; };
 function shortStat(p) {
   const b = p.box; if (!b) return 'no stats';
   const pos = (p.pos || '').toUpperCase();
@@ -272,11 +286,11 @@ function playerSheet(tid, i) {
   const why = p.ov ? 'Your edit.' : p.flag === 'out' ? 'Assumed out: a regular who did not play her team\u2019s last match.' : p.flag === 'part' ? 'Counted part-time: started the last match but does not start every match.' : p.lock ? 'Every-match starter.' : p.key ? 'Main player (50%+ of points when she plays).' : 'Rotation player, counted at her usual share.';
   const cell = (k, v) => '<div style="background:var(--card2);border-radius:12px;padding:10px;text-align:center"><b style="font-size:20px;font-variant-numeric:tabular-nums">' + v + '</b><div class="tiny">' + k + '</div></div>';
   const grid = b ? '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0">' + cell('kills/set', b.kps.toFixed(2)) + cell('hitting', b.eff == null ? '—' : b.eff.toFixed(3).replace('0.', '.')) + cell('blocks/set', b.bps.toFixed(2)) + cell('digs/set', b.dps.toFixed(2)) + cell('assists/set', b.aps.toFixed(1)) + cell('sets', b.sp) + '</div>' : '<div class="note">No 2026 box score line.</div>';
-  openSheet('<div class="row" style="margin:6px 0 4px"><div class="av" style="width:52px;height:52px;font-size:18px;background:' + col + ';color:' + ink + '">' + initials(p.fn + ' ' + p.ln) + '</div><div class="grow"><h3 style="margin:0">' + esc(p.fn + ' ' + p.ln) + '</h3><div class="sub">' + esc(p.pos || '—') + ' · ' + esc(team(tid).name) + '</div></div><div class="v" style="text-align:right"><span class="pill ' + (p.wp >= 0 ? 'pg' : 'pr') + '" style="font-size:16px">' + sgn(p.wp) + '</span><div class="tiny">value</div></div></div>' +
+  openSheet('<div class="row" style="margin:6px 0 4px"><div class="av" style="width:52px;height:52px;font-size:18px;background:' + col + ';color:' + ink + '">' + initials(p.fn + ' ' + p.ln) + '</div><div class="grow"><h3 style="margin:0">' + esc(p.fn + ' ' + p.ln) + '</h3><div class="sub">' + esc(p.pos || '—') + ' · ' + esc(team(tid).name) + '</div></div><div class="v" style="text-align:right">' + pctPill(tid, p, true) + '<div class="tiny">WAR pct · ' + sgn(p.wp) + '</div></div></div>' +
     '<div class="note">' + why + '</div>' + grid +
     '<div class="share"><i style="width:' + Math.min(p.e, 1.05) * 100 / 1.05 + '%;background:' + col + '"></i><em style="left:' + Math.min(p.full, 1.05) * 100 / 1.05 + '%"></em></div><div class="tiny" style="margin-bottom:12px">Counted for ' + Math.round(p.e * 100) + '% of points · ' + Math.round(p.full * 100) + '% when she plays</div>' +
     '<div class="ctl"><div class="seg" id="pst"><button data-st="auto" class="' + (st === 'auto' ? 'on' : '') + '">Auto · ' + autoTxt + '</button><button data-st="in" class="in ' + (st === 'in' ? 'on' : '') + '">In</button><button data-st="out" class="out ' + (st === 'out' ? 'on' : '') + '">Out</button></div></div>' +
-    '<button class="btn" id="pswap">Swap with another player</button><div class="note">Value = win-probability points she adds at her full role in an even match.</div>', (bd) => {
+    '<button class="btn" id="pswap">Swap with another player</button><div class="note">WAR pct = where her value ranks among D1 regulars (20+ sets). Value = win-probability points she adds at her full role in an even match.</div>', (bd) => {
     bd.querySelectorAll('#pst button').forEach((x) => x.addEventListener('click', () => { setOv(tid, i, x.dataset.st); playerSheet(tid, i); }));
     $('#pswap', bd).addEventListener('click', () => swapSheet(tid, i));
   });
@@ -290,7 +304,7 @@ function swapSheet(tid, i) {
   const L = lineup(M, tid, ovOf(tid)), me = L.rows[i], posg = (p) => ((p || '').toUpperCase().startsWith('S') ? 'S' : ['L', 'DS'].includes((p || '').toUpperCase()) ? 'L' : ['MB', 'M'].includes((p || '').toUpperCase()) ? 'MB' : 'H');
   const cands = L.rows.filter((p) => p.i !== i && (p.full >= 0.05 || (p.box && p.box.sp > 0))).sort((x, y) => (posg(y.pos) === posg(me.pos)) - (posg(x.pos) === posg(me.pos)) || (x.e - y.e) || (y.wp - x.wp));
   openSheet('<h3>Replace ' + esc(me.fn + ' ' + me.ln) + '</h3><div class="note">' + esc(me.fn + ' ' + me.ln) + ' is marked Out and the player you pick is marked In at her full role.</div><div class="list">' +
-    cands.map((p) => '<button class="li" data-j="' + p.i + '"><div class="av" style="background:var(--card2);color:var(--tx)">' + initials(p.fn + ' ' + p.ln) + '</div><div class="k" style="text-align:left"><div style="font-weight:600">' + esc(p.fn + ' ' + p.ln) + '</div><div class="tiny">' + esc(p.pos || '—') + ' · counted ' + Math.round(p.e * 100) + '% · ' + esc(statLine(p)) + '</div></div><div class="v"><span class="pill ' + (p.wp >= 0 ? 'pg' : 'pr') + '">' + sgn(p.wp) + '</span></div></button>').join('') + '</div>', (b) => {
+    cands.map((p) => '<button class="li" data-j="' + p.i + '"><div class="av" style="background:var(--card2);color:var(--tx)">' + initials(p.fn + ' ' + p.ln) + '</div><div class="k" style="text-align:left"><div style="font-weight:600">' + esc(p.fn + ' ' + p.ln) + '</div><div class="tiny">' + esc(p.pos || '—') + ' · counted ' + Math.round(p.e * 100) + '% · ' + esc(statLine(p)) + '</div></div><div class="v">' + pctPill(tid, p) + '</div></button>').join('') + '</div>', (b) => {
     b.addEventListener('click', (e) => { const li = e.target.closest('[data-j]'); if (!li) return; const o = { ...ovOf(tid) }; o[i] = 'out'; o[+li.dataset.j] = 'in'; S.ov[tid] = o; save(); closeSheet(); haptic(); toast('Swapped'); const y = scrollY; render(); scrollTo(0, y); });
   });
 }
@@ -337,6 +351,27 @@ function renderCompare(v) {
     '<h2>Last six</h2><div class="card"><div class="tiny" style="color:' + CA + ';font-weight:700">' + esc(A.name) + '</div><div class="setchips">' + last(ma) + '</div><div class="tiny" style="color:' + CB + ';font-weight:700;margin-top:10px">' + esc(B.name) + '</div><div class="setchips">' + last(mb) + '</div></div>' +
     '<h2>Head to head</h2><div class="list">' + h2hHtml + '</div>' +
     '<h2>Common opponents</h2>' + commonHtml;
+}
+
+// ---------- SCHEDULE ----------
+function renderSchedule(v) {
+  const tid = S.schedTeam && M.teamIx.has(S.schedTeam) ? S.schedTeam : S.a, T = team(tid);
+  const other = tid !== S.a && tid !== S.b;
+  const ms = teamMatches(tid).slice().reverse(); let mon = '';
+  const MN = ['', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const rows = ms.map((m, k) => {
+    const o = team(m.opp), w = m.sf > m.sa, mm = MN[+m.date.slice(5, 7)], d = +m.date.slice(8, 10);
+    const hd = mm !== mon ? '<div class="smon">' + mm + '</div>' : ''; mon = mm;
+    const sets = m.sets.map((s) => '<b class="' + (s[0] > s[1] ? 'sw' : 'sl') + '">' + s[0] + '-' + s[1] + '</b>').join(' ');
+    return hd + '<div class="sr" data-k="' + k + '"><span class="sd">' + d + '</span><span class="so">' + (m.home ? 'vs ' : '@ ') + esc(o?.name || '?') + (m.ch ? ' <i class="ncaa">NCAA</i>' : '') + '</span><span class="ss">' + sets + '</span>' +
+      '<span class="srs ' + (w ? 'W' : 'L') + '">' + (w ? 'W' : 'L') + ' ' + m.sf + '-' + m.sa + '</span>' + (m.sets.length ? '<button class="sx" aria-label="set scores"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>' : '<span class="sx"></span>') + '</div>';
+  }).join('');
+  v.innerHTML = '<h1>Schedule</h1><div class="seg" id="ssel"><button data-s="a" class="' + (tid === S.a ? 'on' : '') + '">' + esc(team(S.a).name) + '</button><button data-s="b" class="' + (tid === S.b && tid !== S.a ? 'on' : '') + '">' + esc(team(S.b).name) + '</button><button data-s="o" class="' + (other ? 'on' : '') + '">' + (other ? esc(T.name) : 'Other…') + '</button></div>' +
+    '<div class="row tiny" style="justify-content:space-between;margin:0 4px 6px"><span>' + rec(T) + ' · conf ' + T.cw + '-' + T.cl + ' · sets ' + T.sw + '-' + T.sl + '</span><button id="sall" style="color:var(--acc);font-weight:600">' + (S.schedAll ? 'Hide sets' : 'Show all sets') + '</button></div>' +
+    '<div class="card sched' + (S.schedAll ? ' all' : '') + '">' + (rows || '<div class="sub">No matches</div>') + '</div><div class="note">Results through ' + esc(M.last_match) + '.</div>';
+  v.querySelectorAll('#ssel button').forEach((b) => b.addEventListener('click', () => { const s = b.dataset.s; if (s === 'o') { pickTeam('s'); return; } S.schedTeam = s === 'a' ? S.a : S.b; haptic(); render(); }));
+  v.querySelectorAll('.sr .sx').forEach((b) => b.addEventListener('click', () => { b.closest('.sr').classList.toggle('open'); haptic(); }));
+  $('#sall').addEventListener('click', () => { S.schedAll = !S.schedAll; haptic(); const y = scrollY; render(); scrollTo(0, y); });
 }
 
 // ---------- BRACKET (championship odds) ----------
@@ -396,7 +431,7 @@ function renderBracket(v) {
 // ---------- ABOUT ----------
 function renderAbout(v) {
   const nE = Object.keys(S.ov).length;
-  v.innerHTML = '<h1>About</h1><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612111806-mxjo1es3') + '</div>' +
+  v.innerHTML = '<h1>About</h1><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612120856-mxkjfqk6') + '</div>' +
 
     (nE ? '<button class="btn red" id="resetall">Reset all lineup edits (' + nE + ' teams)</button>' : '') +
     '<div class="note" style="text-align:center;margin-top:20px">Fair prices, no margin. Not betting advice.</div>';
@@ -405,8 +440,9 @@ function renderAbout(v) {
 
 // ---------- shell ----------
 function render() {
-  const v = $('#view'); teamColors();
-  ({ match: renderMatch, lineups: renderLineups, compare: renderCompare, bracket: renderBracket, about: renderAbout })[S.tab](v);
+  const v = $('#view');
+  try { teamColors(); ({ match: renderMatch, lineups: renderLineups, compare: renderCompare, schedule: renderSchedule, bracket: renderBracket, about: renderAbout })[S.tab](v); }
+  catch (e) { console.error(e); v.innerHTML = '<h1>Oops</h1><div class="card sub">Something went wrong: ' + esc(e.message) + '</div><button class="btn" id="rst">Reset this screen</button>'; $('#rst').onclick = () => { S.ov = {}; save(); location.reload(); }; }
 }
 function go(tab) { if (S.tab !== tab) { if (tab !== 'bracket' && S.tab !== 'bracket') {} } S.tab = tab; document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab)); scrollTo(0, 0); haptic(); if (tab === 'bracket') S.bracket = null; render(); }
 document.querySelectorAll('.tabbar button').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab)));

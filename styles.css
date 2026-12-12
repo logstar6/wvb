@@ -159,3 +159,22 @@ button.sec{background:none;color:var(--tx2)}
 .game .gd{font-size:12px;font-weight:600;color:var(--tx2);text-transform:uppercase;letter-spacing:.3px}
 .game .gt{display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden}
 .game .gt span{overflow:hidden;text-overflow:ellipsis}
+.tabbar button{min-width:0}.tabbar button span{white-space:nowrap}
+.wpct{display:inline-block;min-width:44px;text-align:center;padding:4px 8px;border-radius:999px;font-size:14px;font-weight:800;margin-right:6px;font-variant-numeric:tabular-nums;color:#fff}
+.wpct.big{font-size:20px;padding:6px 12px;min-width:64px;margin:0}
+.wpct.q5{background:#1f9d55}.wpct.q4{background:#2f7fd1}.wpct.q3{background:#5e5ce6}.wpct.q2{background:#c27c0e}.wpct.q1{background:#b3261e}
+.sched{padding:6px 12px}
+.smon{font-size:12px;font-weight:700;color:var(--tx2);text-transform:uppercase;letter-spacing:.4px;padding:10px 0 4px}
+.sr{display:flex;align-items:center;gap:8px;font-size:14px;line-height:1.2;padding:7px 0;border-top:.5px solid var(--sep)}
+.smon+.sr{border-top:0}
+.sr .sd{width:20px;color:var(--tx2);font-variant-numeric:tabular-nums;text-align:right;flex:none}
+.sr .so{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sr .ss{display:none;font-size:11.5px;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--tx2)}
+.sr .ss b{font-weight:500}.sr .ss b.sw{font-weight:800;color:var(--tx)}
+.sr.open .ss,.sched.all .ss{display:inline}
+.sr .srs{font-weight:800;font-variant-numeric:tabular-nums;flex:none;width:44px;text-align:right}
+.sr .srs.W{color:var(--green)}.sr .srs.L{color:var(--red)}
+.sr .sx{width:28px;height:24px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:7px}
+.sr .sx svg{width:16px;height:16px;stroke:var(--tx3);fill:none;stroke-width:2.2;stroke-linecap:round}
+.sr.open .sx,.sched.all .sx{background:var(--card2)}.sr.open .sx svg,.sched.all .sx svg{stroke:var(--acc)}
+.ncaa{font-style:normal;font-size:10px;font-weight:800;color:var(--acc);border:1px solid var(--acc);border-radius:4px;padding:0 3px;vertical-align:1px}
