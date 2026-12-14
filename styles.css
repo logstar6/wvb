@@ -256,3 +256,7 @@ html,body{overflow-x:hidden;max-width:100%}
 .lr .av.star{width:40px;height:40px;margin:-4px;font-size:10px}
 .row .av.star{width:62px!important;height:62px!important;font-size:15px!important;margin:-5px}
 .sr .so sup.rk{font-size:9.5px;font-weight:600;color:var(--tx3);margin-left:2px;vertical-align:5px}
+.av.star{clip-path:none;-webkit-mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20100%20100%27%3E%3Cpolygon%20points%3D%2750.0%2C13.0%2065.9%2C31.2%2088.0%2C40.6%2075.7%2C61.3%2073.5%2C85.4%2050.0%2C80.0%2026.5%2C85.4%2024.3%2C61.3%2012.0%2C40.6%2034.1%2C31.2%27%20fill%3D%27black%27%20stroke%3D%27black%27%20stroke-width%3D%2714%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20100%20100%27%3E%3Cpolygon%20points%3D%2750.0%2C13.0%2065.9%2C31.2%2088.0%2C40.6%2075.7%2C61.3%2073.5%2C85.4%2050.0%2C80.0%2026.5%2C85.4%2024.3%2C61.3%2012.0%2C40.6%2034.1%2C31.2%27%20fill%3D%27black%27%20stroke%3D%27black%27%20stroke-width%3D%2714%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center/contain no-repeat;border-radius:0;padding-top:3px}
+.lr .av.star{width:38px;height:38px;margin:-3px}
+.row .av.star{width:60px!important;height:60px!important;margin:-4px}
+.sr .so sup.rk{color:var(--tx);font-size:10px;font-weight:600;margin:0 2px 0 0;vertical-align:5px}
