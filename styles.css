@@ -246,3 +246,9 @@ html,body{overflow-x:hidden;max-width:100%}
 .swap{border:1.5px solid var(--sep)}
 .gn{white-space:normal;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .gt2{align-items:flex-start}.lg2{margin-top:1px}
+.lhead .cpct{line-height:1.05;text-align:center}
+.wpct.qn{background:var(--card2);color:var(--tx3)}
+.pr2{display:flex;gap:10px;text-align:center}.pr2 .tiny{margin-top:3px}
+.lr .k{min-width:0}
+.cpct{width:40px}
+.pr2.top{justify-content:center;gap:28px;margin:10px 0 6px}
