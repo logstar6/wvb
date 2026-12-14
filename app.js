@@ -391,7 +391,7 @@ function renderSchedule(v) {
     const o = team(m.opp), w = m.sf > m.sa, mm = MN[+m.date.slice(5, 7)], d = +m.date.slice(8, 10);
     const hd = mm !== mon ? '<div class="smon">' + mm + '</div>' : ''; mon = mm;
     const sets = m.sets.map((s) => '<b class="' + (s[0] > s[1] ? 'sw' : 'sl') + '">' + s[0] + '-' + s[1] + '</b>').join(' ');
-    return hd + '<div class="sr" data-k="' + k + '"><span class="sd">' + d + '</span><span class="so">' + (m.home ? 'vs ' : '@ ') + (o ? '<sup class="rk">' + rank().get(o.id) + '</sup>' : '') + esc(o?.name || '?') + (m.ch ? ' <i class="ncaa">NCAA</i>' : '') + '</span><span class="ss">' + sets + '</span>' +
+    return hd + '<div class="sr" data-k="' + k + '"><span class="sd">' + d + '</span><span class="so">' + (m.home ? 'vs ' : '@ ') + esc(o?.name || '?') + (o && rank().get(o.id) <= 25 ? '<sup class="rk">' + rank().get(o.id) + '</sup>' : '') + (m.ch ? ' <i class="ncaa">NCAA</i>' : '') + '</span><span class="ss">' + sets + '</span>' +
       '<span class="srs ' + (w ? 'W' : 'L') + '">' + (w ? 'W' : 'L') + ' ' + m.sf + '-' + m.sa + '</span>' + (m.sets.length ? '<button class="sx" aria-label="set scores"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>' : '<span class="sx"></span>') + '</div>';
   }).join('');
   v.innerHTML = '<h1>Schedule</h1><div class="seg" id="ssel"><button data-s="a" class="' + (tid === S.a ? 'on' : '') + '">' + esc(team(S.a).name) + '</button><button data-s="b" class="' + (tid === S.b && tid !== S.a ? 'on' : '') + '">' + esc(team(S.b).name) + '</button><button data-s="o" class="' + (other ? 'on' : '') + '">' + (other ? esc(T.name) : 'Other…') + '</button></div>' +
@@ -462,7 +462,7 @@ function fillBracket(el) {   // championship odds section (shown at the bottom o
 function fillAbout(el) {   // app / data info, at the very bottom of Betting
   if (!el) return;
   const nE = Object.keys(S.ov).length;
-  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612132334-mxmvdfmb') + '</div>' +
+  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612132334-mxmvi7w6') + '</div>' +
     (nE ? '<button class="btn red" id="resetall">Reset all lineup edits (' + nE + ' teams)</button>' : '') +
     '<div class="note" style="text-align:center;margin-top:20px">Fair prices, no margin. Not betting advice.</div>';
   const ra = $('#resetall', el); ra && ra.addEventListener('click', () => { S.ov = {}; save(); S.bracket = null; toast('All edits cleared'); render(); });
