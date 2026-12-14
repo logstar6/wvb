@@ -196,17 +196,30 @@ const impl = (o) => (o > 0 ? 100 / (o + 100) : -o / (-o + 100));
 const decOf = (o) => (o > 0 ? 1 + o / 100 : 1 + 100 / -o);
 const oddsIn = (id, sign, val, ph) => '<div class="oin"><button class="sgn" data-for="' + id + '">' + (sign < 0 ? '−' : '+') + '</button><input id="' + id + '" inputmode="decimal" placeholder="' + ph + '" value="' + esc(val) + '"></div>';
 function readOdds(id) { const el = $('#' + id); if (!el) return NaN; const n = parseFloat(el.value); if (!isFinite(n) || n < 100) return NaN; return (S.sg[id] ?? -1) < 0 ? -n : n; }
+function mlCard(A, B, pA) {
+  const side = (t, p, col, al) => '<div class="mls ' + al + '">' + '<div class="mlt">' + (al === 'l' ? logo(t, 'xs') : '') + '<span>' + esc(t.name) + '</span>' + (al === 'r' ? logo(t, 'xs') : '') + '</div><div class="mlp" style="color:' + col + '">' + pct(p) + '</div><div class="mlo">' + american(p) + '</div></div>';
+  return '<h2>Moneyline</h2><div class="card mlc"><div class="mlrow">' + side(A, pA, CA, 'l') + '<div class="mlvs">to win</div>' + side(B, 1 - pA, CB, 'r') + '</div>' +
+    '<div class="split" style="margin:12px 0 0"><div style="width:' + pA * 100 + '%;background:' + CA + '"></div><div style="width:' + (1 - pA) * 100 + '%;background:' + CB + '"></div></div></div>';
+}
+function setsCard(A, B, s) {
+  const cell = (p, col) => '<div class="mc' + (p >= .5 ? ' fav' : '') + '" style="--c:' + col + '"><b>' + pct(p) + '</b><span>' + american(p) + '</span></div>';
+  const line = (lab, sub, pa, pb) => '<div class="mrow2"><div class="ml2"><b>' + lab + '</b><span>' + sub + '</span></div>' + cell(pa, CA) + cell(pb, CB) + '</div>';
+  const head = '<div class="mrow2 mh"><div class="ml2"></div><div class="mhc" style="color:' + CA + '">' + esc(A.name) + '</div><div class="mhc" style="color:' + CB + '">' + esc(B.name) + '</div></div>';
+  const tile = (lab, sub, p) => '<div class="tt"><div class="ttl">' + lab + '</div><div class="tts">' + sub + '</div><b>' + pct(p) + '</b><span>' + american(p) + '</span></div>';
+  const o35 = 1 - s[0] - s[5], o45 = s[2] + s[3];
+  return '<h2>Set spread</h2><div class="card mgrid">' + head +
+    line('−1.5', 'win 3-0 or 3-1', s[0] + s[1], s[4] + s[5]) +
+    line('+1.5', 'win, or lose 2-3', 1 - s[4] - s[5], 1 - s[0] - s[1]) +
+    line('−2.5', 'sweep 3-0', s[0], s[5]) + '</div>' +
+    '<h2>Total sets</h2><div class="tgrid">' + tile('Over 3.5', '4 or 5 sets', o35) + tile('Under 3.5', 'sweep', 1 - o35) + tile('Over 4.5', 'goes to 5', o45) + tile('Under 4.5', '3 or 4 sets', 1 - o45) + '</div>';
+}
 function renderBetting(v) {
   const A = team(S.a), B = team(S.b), r = cur(), s = r.score, pA = r.pA, pB = 1 - pA;
   S.oc = S.oc || LS.get('oc', { k: 'am', v: '' });
   const tx = [], tp = []; let c = 0; for (let j = 0; j < r.tot.length; j++) { c += r.tot[j]; if (c > .003 && c < .997) { tx.push(r.t0 + j); tp.push(r.tot[j]); } }
   if (S.tot == null || S.tot < tx[0] || S.tot > tx[tx.length - 1]) S.tot = r.med;
   v.innerHTML = '<h1>Betting</h1><div class="hint">Fair prices from the model, no bookmaker margin. Compare them with your book.</div>' +
-    '<h2>Moneyline</h2><div class="list">' + mrow(A.name + ' wins', pA, 'a', 'match') + mrow(B.name + ' wins', pB, 'b', 'match') + '</div>' +
-    '<h2>Sets</h2><div class="list">' +
-    mrow(A.name + ' −1.5 sets', s[0] + s[1], 'a', 'wins 3-0 or 3-1') + mrow(B.name + ' +1.5 sets', 1 - s[0] - s[1], 'b', 'wins or loses 2-3') +
-    mrow(A.name + ' −2.5 sets', s[0], 'a', 'sweep') + mrow(B.name + ' −1.5 sets', s[4] + s[5], 'b', 'wins 3-0 or 3-1') +
-    mrow('Over 3.5 sets', 1 - s[0] - s[5], '', '4 or 5 sets') + mrow('Over 4.5 sets', s[2] + s[3], '', 'goes 5') + '</div>' +
+    mlCard(A, B, pA) + setsCard(A, B, s) +
     '<h2>Total points</h2><div class="card">' + pmfChart('totc', tx, tp, S.tot + .5, 'var(--tx3)', 'var(--green)') +
     '<div class="linebig" id="totl"></div><input class="slider" id="tots" type="range" min="' + tx[0] + '" max="' + tx[tx.length - 1] + '" step="1" value="' + S.tot + '">' +
     '<div class="ou"><div><b id="toto"></b><span id="totoo"></span></div><div><b id="totu"></b><span id="totuo"></span></div></div><div class="note">Median ' + r.med + ' · drag to set the line</div></div>' +
@@ -260,12 +273,13 @@ function renderLineups(v) {
   v.innerHTML = '<h1>Lineups</h1><div class="seg" id="side"><button data-s="a" class="' + (S.side === 'a' ? 'on' : '') + '">' + esc(team(S.a).name) + (nEdits(S.a) ? ' •' : '') + '</button><button data-s="b" class="' + (S.side === 'b' ? 'on' : '') + '">' + esc(team(S.b).name) + (nEdits(S.b) ? ' •' : '') + '</button></div>' +
     '<div class="hint">Tap a player to mark In / Out or swap. <b>Team Value</b> = how much she matters to her team. <b>Rating</b> = skill per point on court vs her position.</div>' +'<div class="sec">Lineup · ' + inL.length + '</div><div class="list">' + lhead + inL.map(row).join('') + '</div>' +
     '<button class="sec" id="bench" style="display:flex;width:100%;justify-content:space-between"><span>Rotation & bench · ' + bench.length + '</span><span>' + (open ? 'Hide' : 'Show') + '</span></button>' + (open ? '<div class="list">' + lhead + bench.map(row).join('') + '</div>' : '') +
-    (nEdits(tid) ? '<button class="btn red" id="reset">Reset ' + esc(T.name) + '</button>' : '') + '<button class="btn fill" id="nxt">Odds & totals ›</button>';
+    (nEdits(tid) ? '<button class="btn red" id="reset">Reset ' + esc(T.name) + ' lineup</button>' : '') + (Object.keys(S.ov).length > (nEdits(tid) ? 1 : 0) ? '<button class="btn red" id="resetall">Reset all lineup edits (' + Object.keys(S.ov).length + ' teams)</button>' : '') + '<button class="btn fill" id="nxt">Odds & totals ›</button>';
   $('#nxt').addEventListener('click', () => go('betting'));
   v.querySelectorAll('#side button').forEach((b) => b.addEventListener('click', () => { S.side = b.dataset.s; haptic(); render(); }));
   v.querySelectorAll('.li[data-i]').forEach((el) => el.addEventListener('click', () => playerSheet(tid, +el.dataset.i)));
   $('#bench').addEventListener('click', () => { S.benchOpen = !S.benchOpen; const y = scrollY; render(); scrollTo(0, y); });
   const rs = $('#reset'); rs && rs.addEventListener('click', () => { delete S.ov[tid]; save(); haptic(); toast('Reset to model default'); render(); });
+  const ra = $('#resetall'); ra && ra.addEventListener('click', () => { S.ov = {}; save(); S.bracket = null; haptic(); toast('All edits cleared'); render(); });
 }
 const ord = (n) => n + ((n % 100 >= 11 && n % 100 <= 13) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 const posGroup = (pos) => { const x = String(pos || '').toUpperCase(); return x.startsWith('S') ? 'S' : (x === 'L' || x === 'DS' || x === 'L/DS') ? 'L' : (x === 'MB' || x === 'M') ? 'MB' : (x === 'OPP' || x === 'RS' || x === 'O') ? 'OPP' : x === 'OH' ? 'OH' : ''; };
@@ -462,10 +476,8 @@ function fillBracket(el) {   // championship odds section (shown at the bottom o
 function fillAbout(el) {   // app / data info, at the very bottom of Betting
   if (!el) return;
   const nE = Object.keys(S.ov).length;
-  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612132334-mxmvi7w6') + '</div>' +
-    (nE ? '<button class="btn red" id="resetall">Reset all lineup edits (' + nE + ' teams)</button>' : '') +
+  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612132334-mxmvrnwd') + '</div>' +
     '<div class="note" style="text-align:center;margin-top:20px">Fair prices, no margin. Not betting advice.</div>';
-  const ra = $('#resetall', el); ra && ra.addEventListener('click', () => { S.ov = {}; save(); S.bracket = null; toast('All edits cleared'); render(); });
 }
 
 // ---------- shell ----------
