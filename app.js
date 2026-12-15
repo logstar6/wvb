@@ -271,7 +271,7 @@ function renderLineups(v) {
   const open = S.benchOpen;
   const lhead = '<div class="li lr lhead"><span class="grow"></span><span class="cpct">Team<br>Value</span><span class="cpct">Rating</span><span class="cst">Status</span><span class="chev"></span></div>';
   v.innerHTML = '<h1>Lineups</h1><div class="seg" id="side"><button data-s="a" class="' + (S.side === 'a' ? 'on' : '') + '">' + esc(team(S.a).name) + (nEdits(S.a) ? ' •' : '') + '</button><button data-s="b" class="' + (S.side === 'b' ? 'on' : '') + '">' + esc(team(S.b).name) + (nEdits(S.b) ? ' •' : '') + '</button></div>' +
-    '<div class="hint">Tap a player to mark In / Out or swap. <b>Team Value</b> = how much she matters to her team. <b>Rating</b> = skill per point on court vs her position.</div>' +'<div class="sec">Lineup · ' + inL.length + '</div><div class="list">' + lhead + inL.map(row).join('') + '</div>' +
+    '<div class="hint">Tap a player to mark In / Out or swap. <b>Team Value</b> = how much she matters to her team. <b>Rating</b> = skill per point on court vs her position, adjusted for schedule.</div>' +'<div class="sec">Lineup · ' + inL.length + '</div><div class="list">' + lhead + inL.map(row).join('') + '</div>' +
     '<button class="sec" id="bench" style="display:flex;width:100%;justify-content:space-between"><span>Rotation & bench · ' + bench.length + '</span><span>' + (open ? 'Hide' : 'Show') + '</span></button>' + (open ? '<div class="list">' + lhead + bench.map(row).join('') + '</div>' : '') +
     (nEdits(tid) ? '<button class="btn red" id="reset">Reset ' + esc(T.name) + ' lineup</button>' : '') + (Object.keys(S.ov).length > (nEdits(tid) ? 1 : 0) ? '<button class="btn red" id="resetall">Reset all lineup edits (' + Object.keys(S.ov).length + ' teams)</button>' : '') + '<button class="btn fill" id="nxt">Odds & totals ›</button>';
   $('#nxt').addEventListener('click', () => go('betting'));
@@ -289,7 +289,10 @@ function rankIn(P, v) { let lo = 0, hi = P.length; while (lo < hi) { const m = (
 const sixRot = (p) => ((p.role > 0 ? p.role : p.sp) >= 0.8);
 const skillGroup = (p) => { const g = posGroup(p.pos); return (g === 'OH' || g === 'OPP') ? g + (sixRot(p) ? '6' : 'F') : g; };
 const GROUPNAME = { S: 'setters', L: 'liberos / DS', MB: 'middles', OH6: 'six-rotation outside hitters', OHF: 'front-row outside hitters', OPP6: 'six-rotation opposites', OPPF: 'front-row opposites', OH: 'outside hitters', OPP: 'opposites', '': 'all players' };
-const skillOf = (p) => (p.rr ? M.c[0] * p.rr[0] + M.c[1] * p.rr[1] + M.c[2] * p.rr[2] : null);   // per point on court (per 45 points), NOT shrunk
+// per point on court (per 45 points), NOT shrunk, adjusted for strength of schedule: production drops against stronger opponents by a
+// position-specific amount (within-player 2026 estimate, M.sos per rating unit); p.so = her opponents' average rating minus the league average.
+const sosBeta = (p) => { const s = M.sos || {}, g = skillGroup(p); if (s[g] != null) return s[g]; const v = Object.values(s); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0; };
+const skillOf = (p) => (p.rr ? M.c[0] * p.rr[0] + M.c[1] * p.rr[1] + M.c[2] * p.rr[2] - sosBeta(p) * (p.so || 0) : null);
 function buildPools() {
   if (M._tv) return;
   const tv = [], sk = {}; M._pv = new Map();
@@ -333,7 +336,7 @@ function playerSheet(tid, i) {
     '<div class="note">' + why + '</div>' + grid +
     '<div class="share"><i style="width:' + Math.min(p.e, 1.05) * 100 / 1.05 + '%;background:' + col + '"></i><em style="left:' + Math.min(p.full, 1.05) * 100 / 1.05 + '%"></em></div><div class="tiny" style="margin-bottom:12px">Counted for ' + Math.min(100, Math.round(p.e * 100)) + '% of points · ' + Math.min(100, Math.round(p.full * 100)) + '% when she plays</div>' +
     '<div class="ctl"><div class="seg" id="pst"><button data-st="auto" class="' + (st === 'auto' ? 'on' : '') + '">Auto · ' + autoTxt + '</button><button data-st="in" class="in ' + (st === 'in' ? 'on' : '') + '">In</button><button data-st="out" class="out ' + (st === 'out' ? 'on' : '') + '">Out</button></div></div>' +
-    '<button class="btn" id="pswap">Swap with another player</button><div class="note"><b>Team Value</b> ranks her value at her normal playing time against every D1 regular (20+ sets, all positions): ' + sgn(p.wp) + ' win-prob points. <b>Rating</b> ranks what she produces per point on court (kills, aces, blocks, digs, assists, minus all errors) against D1 ' + skillGroupName(tid, p) + ' with 6+ matches' + (skillPct(tid, p.i) == null ? '; blank because she has fewer than 6 matches' : '') + '.</div>', (bd) => {
+    '<button class="btn" id="pswap">Swap with another player</button><div class="note"><b>Team Value</b> ranks her value at her normal playing time against every D1 regular (20+ sets, all positions): ' + sgn(p.wp) + ' win-prob points. <b>Rating</b> ranks what she produces per point on court (kills, aces, blocks, digs, assists, minus all errors) against D1 ' + skillGroupName(tid, p) + ' with 6+ matches, adjusted for strength of schedule (' + (p.so == null ? 'unknown' : p.so > 0.02 ? 'tougher than average' : p.so < -0.02 ? 'softer than average' : 'about average') + ')' + (skillPct(tid, p.i) == null ? '; blank because she has fewer than 6 matches' : '') + '.</div>', (bd) => {
     bd.querySelectorAll('#pst button').forEach((x) => x.addEventListener('click', () => { setOv(tid, i, x.dataset.st); playerSheet(tid, i); }));
     $('#pswap', bd).addEventListener('click', () => swapSheet(tid, i));
   });
@@ -476,7 +479,7 @@ function fillBracket(el) {   // championship odds section (shown at the bottom o
 function fillAbout(el) {   // app / data info, at the very bottom of Betting
   if (!el) return;
   const nE = Object.keys(S.ov).length;
-  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612132334-mxmvrnwd') + '</div>' +
+  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612141823-mxnyl01h') + '</div>' +
     '<div class="note" style="text-align:center;margin-top:20px">Fair prices, no margin. Not betting advice.</div>';
 }
 
