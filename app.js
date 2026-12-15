@@ -342,25 +342,49 @@ function statPools() {
 }
 const pctAmong = (arr, v, low) => { if (!arr || arr.length < 20 || v == null) return null; let n = 0; for (const x of arr) if (low ? x > v : x < v) n++; return Math.round(n / arr.length * 100); };
 function playerBlurb(tid, p) {
-  // 1-2 short sentences: her most notable stat(s) vs her group, plus at most one short context note
-  const g = dispGroup(p), plural = GROUPNAME[g] || 'players at her position', sing = SINGULAR[g] || 'player';
+  // 1-2 short sentences: her most notable stat(s) vs her group + at most one short context note. Wording varies by player (stable hash).
+  const g = dispGroup(p), P_ = plural_(g), S_ = SINGULAR[g] || 'player', fn = esc(p.fn || 'She');
   const s = statsOf(p);
   if (!s || p.box.sp < 10) return 'Too few sets this season for a statistical profile.';
   const SHORT = { kps: 'kills/set', eff: 'hitting', bps: 'blocks/set', dps: 'digs/set', aps: 'assists/set', acs: 'aces/set', rep: 'reception error rate' };
+  const LONG = { kps: (v) => v + ' kills per set', eff: (v) => v + ' hitting', bps: (v) => v + ' blocks per set', dps: (v) => v + ' digs per set', aps: (v) => v + ' assists per set', acs: (v) => v + ' aces per set', rep: (v) => v + ' reception error rate' };
   const { P, so } = statPools(), pools = P[g] || {};
   const sc = (RELEVANT[g] || RELEVANT['']).map((k) => ({ k, v: s[k], q: pctAmong(pools[k], s[k], STATDEF[k][2]) })).filter((x) => x.q != null);
-  const f = (x) => SHORT[x.k] + ' (' + STATDEF[x.k][1](x.v) + ')';
+  const val = (x) => STATDEF[x.k][1](x.v), sh = (x) => SHORT[x.k] + ' (' + val(x) + ')', lg = (x) => LONG[x.k](val(x)), tp = (x) => Math.max(1, 100 - x.q) + '%';
+  let hsh = 0; for (const ch of (p.fn || '') + (p.ln || '') + tid) hsh = (hsh * 31 + ch.charCodeAt(0)) >>> 0;
+  const pick = (arr, salt) => arr[(hsh + salt * 7919) % arr.length], cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
   const top = sc.filter((x) => x.q >= 85).sort((x, y) => y.q - x.q).slice(0, 2);
   const weak = sc.filter((x) => x.q <= 15).sort((x, y) => x.q - y.q)[0];
-  let s1;
-  if (top.length) s1 = 'Top ' + Math.max(1, 100 - top[0].q) + '% of ' + plural + ' in ' + f(top[0]) + (top[1] ? ' and top ' + Math.max(1, 100 - top[1].q) + '% in ' + f(top[1]) : '') + '.';
-  else if (weak) s1 = 'Bottom ' + Math.max(1, weak.q) + '% of ' + plural + ' in ' + f(weak) + '.';
-  else if (sc.length) { const b = sc.slice().sort((x, y) => y.q - x.q)[0]; s1 = b.q >= 50 ? 'Best stat: ' + f(b) + ', ' + ord(b.q) + ' percentile among ' + plural + '.' : 'Below-average numbers for a ' + sing + '.'; }
-  else s1 = '';
+  let s1 = '';
+  if (top.length === 2) { const [a, b] = top; s1 = pick([
+    'Top ' + tp(a) + ' of ' + P_ + ' in ' + sh(a) + ' and top ' + tp(b) + ' in ' + sh(b) + '.',
+    cap(lg(a)) + ' puts her in the top ' + tp(a) + ' of ' + P_ + ', and her ' + lg(b) + ' ranks in the top ' + tp(b) + '.',
+    fn + ' pairs ' + lg(a) + ' (top ' + tp(a) + ') with ' + lg(b) + ' (top ' + tp(b) + ') among ' + P_ + '.',
+    'Few ' + P_ + ' match her ' + lg(a) + ' (top ' + tp(a) + '), and her ' + lg(b) + ' is top ' + tp(b) + ' too.',
+    'A two-way standout: top ' + tp(a) + ' in ' + SHORT[a.k] + ' (' + val(a) + ') and top ' + tp(b) + ' in ' + SHORT[b.k] + ' (' + val(b) + ') among ' + P_ + '.'], 1); }
+  else if (top.length === 1) { const a = top[0]; s1 = pick([
+    'Top ' + tp(a) + ' of ' + P_ + ' in ' + sh(a) + '.',
+    'Her ' + lg(a) + ' ranks in the top ' + tp(a) + ' of ' + P_ + '.',
+    'Standout: ' + lg(a) + ', top ' + tp(a) + ' among ' + P_ + '.',
+    fn + '\u2019s ' + lg(a) + ' sits in the top ' + tp(a) + ' of ' + P_ + '.'], 1); }
+  else if (weak) s1 = pick([
+    'Bottom ' + Math.max(1, weak.q) + '% of ' + P_ + ' in ' + sh(weak) + '.',
+    'Her ' + lg(weak) + ' trails most ' + P_ + ' (bottom ' + Math.max(1, weak.q) + '%).',
+    'Room to grow: ' + lg(weak) + ', bottom ' + Math.max(1, weak.q) + '% among ' + P_ + '.'], 1);
+  else if (sc.length) { const b = sc.slice().sort((x, y) => y.q - x.q)[0];
+    s1 = b.q >= 50 ? pick([
+      'Best stat: ' + sh(b) + ', ' + ord(b.q) + ' percentile among ' + P_ + '.',
+      'Her strongest area is ' + SHORT[b.k] + ' (' + val(b) + '), better than ' + b.q + '% of ' + P_ + '.',
+      'Solid rather than spectacular; her ' + lg(b) + ' leads the way (' + ord(b.q) + ' percentile).'], 1)
+    : pick(['Below-average numbers for a ' + S_ + '.', 'Her numbers trail the typical ' + S_ + ' across the board.', 'Modest production so far for a ' + S_ + '.'], 1); }
   const tv = teamValPct(tid, p.i), rt = skillPct(tid, p.i), soq = p.so != null ? pctAmong(so, p.so) : null;
-  const s2 = rt != null && rt - tv >= 25 ? 'Big impact in a limited role.' : rt != null && tv - rt >= 25 ? 'Valuable mainly for the size of her role.' : soq != null && soq >= 90 ? 'Done against a top-10% schedule.' : soq != null && soq <= 10 ? 'Soft schedule (bottom 10%).' : '';
+  const s2 = rt != null && rt - tv >= 25 ? pick(['Big impact in a limited role.', 'Makes the most of her time on court.', 'Productive whenever she plays, in a smaller role.'], 2)
+    : rt != null && tv - rt >= 25 ? pick(['Valuable mainly for the size of her role.', 'Her value comes from volume more than efficiency.', 'A heavy workload drives her value.'], 2)
+    : soq != null && soq >= 90 ? pick(['Done against a top-10% schedule.', 'And she\u2019s done it against one of the toughest schedules in D1.', 'Numbers earned against elite competition.'], 2)
+    : soq != null && soq <= 10 ? pick(['Soft schedule (bottom 10%).', 'Context: one of the softest schedules in D1.', 'Worth noting: her opponents rank in the bottom 10%.'], 2) : '';
   return (s1 + ' ' + s2).trim();
 }
+const plural_ = (g) => (GROUPNAME[g] || 'players at her position');
 function leaderRows() {
   if (M._ldr) return M._ldr; buildPools(); const L = [];
   for (const t of M.teams) lineup(M, t.id).rows.forEach((p) => { const r = skillPct(t.id, p.i); if (r == null) return; L.push({ tid: t.id, i: p.i, n: (p.fn || '') + ' ' + (p.ln || ''), ab: t.ab || t.name, tn: t.name, g: dispGroup(p), r, tv: teamValPct(t.id, p.i), s: M._pv.get(t.id + '|' + p.i).s, st: shortStat(p), pos: p.pos || '' }); });
@@ -543,7 +567,7 @@ function fillBracket(el) {   // championship odds section (shown at the bottom o
 function fillAbout(el) {   // app / data info, at the very bottom of Betting
   if (!el) return;
   const nE = Object.keys(S.ov).length;
-  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612141955-mxo1vepe') + '</div>' +
+  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612141955-mxo30y3q') + '</div>' +
     '<div class="note" style="text-align:center;margin-top:20px">Fair prices, no margin. Not betting advice.</div>';
 }
 
