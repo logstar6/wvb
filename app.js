@@ -341,6 +341,12 @@ function statPools() {
   return (M._bp = { P, so: so.sort((x, y) => x - y) });
 }
 const pctAmong = (arr, v, low) => { if (!arr || arr.length < 20 || v == null) return null; let n = 0; for (const x of arr) if (low ? x > v : x < v) n++; return Math.round(n / arr.length * 100); };
+function careerTxt(p) {   // D1 seasons played (our data, 2021+) and previous schools
+  if (!p.cy || !p.cy[0]) return '';
+  const grp = []; for (const [s, t] of p.cy[1]) { const L = grp[grp.length - 1]; if (L && L.t === t && L.b === s - 1) L.b = s; else grp.push({ t, a: s, b: s }); }
+  const yr = (s) => String(s).slice(2), prev = grp.map((x) => { const T = M.teamIx.has(x.t) ? team(x.t).name : 'another school'; return esc(T) + ' ' + (x.a === x.b ? "'" + yr(x.a) : "'" + yr(x.a) + '\u2013' + yr(x.b)); });
+  return '<div class="tiny" style="margin-top:2px">' + ord(p.cy[0]) + ' D1 season' + (prev.length ? ' \u00b7 previously ' + prev.join(', ') : '') + '</div>';
+}
 function playerBlurb(tid, p) {
   // 1-2 short sentences: her most notable stat(s) vs her group + at most one short context note. Wording varies by player (stable hash).
   const g = dispGroup(p), P_ = plural_(g), S_ = SINGULAR[g] || 'player', fn = esc(p.fn || 'She');
@@ -420,7 +426,7 @@ function playerSheet(tid, i) {
   const why = p.ov ? 'Your edit.' : p.flag === 'out' ? 'Assumed out: a regular who did not play her team\u2019s last match.' : p.flag === 'part' ? 'Counted part-time: started the last match but does not start every match.' : p.lock ? 'Every-match starter.' : p.key ? 'Main player (50%+ of points when she plays).' : 'Rotation player, counted at her usual share.';
   const cell = (k, v) => '<div style="background:var(--card2);border-radius:12px;padding:10px;text-align:center"><b style="font-size:20px;font-variant-numeric:tabular-nums">' + v + '</b><div class="tiny">' + k + '</div></div>';
   const grid = b ? '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0">' + cell('kills/set', b.kps.toFixed(2)) + cell('hitting', b.eff == null ? '—' : b.eff.toFixed(3).replace('0.', '.')) + cell('blocks/set', b.bps.toFixed(2)) + cell('digs/set', b.dps.toFixed(2)) + cell('assists/set', b.aps.toFixed(1)) + cell('sets', b.sp) + '</div>' : '<div class="note">No 2026 box score line.</div>';
-  openSheet('<div class="row" style="margin:6px 0 4px"><div class="av' + (isStar(tid, p) ? ' star' : '') + '" style="width:52px;height:52px;font-size:18px;background:' + col + ';color:' + ink + '">' + avTxt(p) + '</div><div class="grow"><h3 style="margin:0">' + esc(p.fn + ' ' + p.ln) + '</h3><div class="sub">' + esc(p.pos || '—') + ' · ' + esc(team(tid).name) + '</div></div></div>' + '<div class="pr2 top"><div>' + pctPill(tid, p, true) + '<div class="tiny">team value</div></div><div>' + skPill(tid, p, true) + '<div class="tiny">rating</div></div></div>' +
+  openSheet('<div class="row" style="margin:6px 0 4px"><div class="av' + (isStar(tid, p) ? ' star' : '') + '" style="width:52px;height:52px;font-size:18px;background:' + col + ';color:' + ink + '">' + avTxt(p) + '</div><div class="grow"><h3 style="margin:0">' + esc(p.fn + ' ' + p.ln) + '</h3><div class="sub">' + esc(p.pos || '—') + ' · ' + esc(team(tid).name) + '</div>' + careerTxt(p) + '</div></div>' + '<div class="pr2 top"><div>' + pctPill(tid, p, true) + '<div class="tiny">team value</div></div><div>' + skPill(tid, p, true) + '<div class="tiny">rating</div></div></div>' +
     '<div class="blurb">' + playerBlurb(tid, p) + '</div><div class="note">' + why + '</div>' + grid +
     '<div class="share"><i style="width:' + Math.min(p.e, 1.05) * 100 / 1.05 + '%;background:' + col + '"></i><em style="left:' + Math.min(p.full, 1.05) * 100 / 1.05 + '%"></em></div><div class="tiny" style="margin-bottom:12px">Counted for ' + Math.min(100, Math.round(p.e * 100)) + '% of points · ' + Math.min(100, Math.round(p.full * 100)) + '% when she plays</div>' +
     '<div class="ctl"><div class="seg" id="pst"><button data-st="auto" class="' + (st === 'auto' ? 'on' : '') + '">Auto · ' + autoTxt + '</button><button data-st="in" class="in ' + (st === 'in' ? 'on' : '') + '">In</button><button data-st="out" class="out ' + (st === 'out' ? 'on' : '') + '">Out</button></div></div>' +
@@ -567,7 +573,7 @@ function fillBracket(el) {   // championship odds section (shown at the bottom o
 function fillAbout(el) {   // app / data info, at the very bottom of Betting
   if (!el) return;
   const nE = Object.keys(S.ov).length;
-  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612141955-mxo30y3q') + '</div>' +
+  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612142031-mxo3555y') + '</div>' +
     '<div class="note" style="text-align:center;margin-top:20px">Fair prices, no margin. Not betting advice.</div>';
 }
 
