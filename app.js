@@ -273,7 +273,7 @@ function renderLineups(v) {
   v.innerHTML = '<h1>Lineups</h1><div class="seg" id="side"><button data-s="a" class="' + (S.side === 'a' ? 'on' : '') + '">' + esc(team(S.a).name) + (nEdits(S.a) ? ' •' : '') + '</button><button data-s="b" class="' + (S.side === 'b' ? 'on' : '') + '">' + esc(team(S.b).name) + (nEdits(S.b) ? ' •' : '') + '</button></div>' +
     '<div class="hint">Tap a player to mark In / Out or swap. <b>Team Value</b> = how much she matters to her team. <b>Rating</b> = skill per point on court vs her position, adjusted for schedule.</div>' +'<div class="sec">Lineup · ' + inL.length + '</div><div class="list">' + lhead + inL.map(row).join('') + '</div>' +
     '<button class="sec" id="bench" style="display:flex;width:100%;justify-content:space-between"><span>Rotation & bench · ' + bench.length + '</span><span>' + (open ? 'Hide' : 'Show') + '</span></button>' + (open ? '<div class="list">' + lhead + bench.map(row).join('') + '</div>' : '') +
-    (nEdits(tid) ? '<button class="btn red" id="reset">Reset ' + esc(T.name) + ' lineup</button>' : '') + (Object.keys(S.ov).length > (nEdits(tid) ? 1 : 0) ? '<button class="btn red" id="resetall">Reset all lineup edits (' + Object.keys(S.ov).length + ' teams)</button>' : '') + '<div id="ldr"><h2>League leaders</h2><div class="hint">Every D1 player with 6+ matches, by Rating, then Team Value. Tap a player for details.</div><input class="search" id="ldrq" placeholder="Search players" autocomplete="off" value="' + esc(S.ldrQ || '') + '"><div id="ldrl"></div></div>' + '<button class="btn fill" id="nxt">Odds & totals ›</button>';
+    (nEdits(tid) ? '<button class="btn red" id="reset">Reset ' + esc(T.name) + ' lineup</button>' : '') + (Object.keys(S.ov).length > (nEdits(tid) ? 1 : 0) ? '<button class="btn red" id="resetall">Reset all lineup edits (' + Object.keys(S.ov).length + ' teams)</button>' : '') + '<div id="ldr"><h2>Player search</h2><div class="hint">Find any D1 player by name, or type a school to see its roster.</div><input class="search" id="ldrq" placeholder="Search players or teams" autocomplete="off" value="' + esc(S.ldrQ || '') + '"><div id="ldrl"></div></div>' + '<button class="btn fill" id="nxt">Odds & totals ›</button>';
   { const el = $('#ldr'); fillLeaders(el); $('#ldrq').addEventListener('input', (e) => { S.ldrQ = e.target.value; fillLeaders(el); }); }
   $('#nxt').addEventListener('click', () => go('betting'));
   v.querySelectorAll('#side button').forEach((b) => b.addEventListener('click', () => { S.side = b.dataset.s; haptic(); render(); }));
@@ -391,29 +391,25 @@ function playerBlurb(tid, p) {
   return (s1 + ' ' + s2).trim();
 }
 const plural_ = (g) => (GROUPNAME[g] || 'players at her position');
-function leaderRows() {
+function leaderRows() {   // every D1 player with a 2026 box line (Rating may be blank under 6 matches)
   if (M._ldr) return M._ldr; buildPools(); const L = [];
-  for (const t of M.teams) lineup(M, t.id).rows.forEach((p) => { const r = skillPct(t.id, p.i); if (r == null) return; L.push({ tid: t.id, i: p.i, n: (p.fn || '') + ' ' + (p.ln || ''), ab: t.ab || t.name, tn: t.name, g: dispGroup(p), r, tv: teamValPct(t.id, p.i), s: M._pv.get(t.id + '|' + p.i).s, st: shortStat(p), pos: p.pos || '' }); });
-  L.sort((x, y) => (y.r - x.r) || (y.tv - x.tv) || (y.s - x.s));
+  for (const t of M.teams) lineup(M, t.id).rows.forEach((p) => { if (!p.box || !p.box.sp) return; const r = skillPct(t.id, p.i); L.push({ tid: t.id, i: p.i, n: (p.fn || '') + ' ' + (p.ln || ''), ab: t.ab || t.name, tn: t.name, full: t.full || '', r, tv: teamValPct(t.id, p.i), s: M._pv.get(t.id + '|' + p.i).s, st: shortStat(p), pos: p.pos || '' }); });
+  L.sort((x, y) => ((y.r ?? -1) - (x.r ?? -1)) || (y.tv - x.tv) || ((y.s ?? -9) - (x.s ?? -9)));
   return (M._ldr = L);
 }
-const LDR_ORDER = ['S', 'OH6', 'OHF', 'OH', 'OPP6', 'OPPF', 'OPP', 'MB', 'L'];
 function fillLeaders(el) {
   if (!el) return;
-  S.ldrN = S.ldrN || {}; const q = (S.ldrQ || '').trim().toLowerCase(), all = leaderRows();
-  const row = (x, k) => '<button class="li lr2" data-t="' + x.tid + '" data-j="' + x.i + '"><span class="rk2">' + k + '</span><div class="k"><div class="ln2">' + esc(x.n) + '</div><div class="tiny">' + (q ? esc(x.pos) + ' · ' : '') + esc(x.st) + '</div></div><span class="sch">' + esc(x.ab) + '</span><span class="cpct">' + pill_(x.tv) + '</span><span class="cpct">' + pill_(x.r) + '</span></button>';
+  const q = (S.ldrQ || '').trim().toLowerCase(), all = leaderRows();
+  const row = (x, k) => '<button class="li lr2" data-t="' + x.tid + '" data-j="' + x.i + '"><span class="rk2">' + k + '</span><div class="k"><div class="ln2">' + esc(x.n) + '</div><div class="tiny">' + esc(x.pos) + ' · ' + esc(x.st) + '</div></div><span class="sch">' + esc(x.ab) + '</span><span class="cpct">' + pill_(x.tv) + '</span><span class="cpct">' + pill_(x.r) + '</span></button>';
   const head = '<div class="li lr2 lhead"><span class="rk2">#</span><span class="grow">Player</span><span class="sch">School</span><span class="cpct">Team<br>Value</span><span class="cpct">Rating</span></div>';
   let h = '';
-  if (q) { const m = all.filter((x) => x.n.toLowerCase().includes(q)).slice(0, 40); h = m.length ? '<div class="list">' + head + m.map((x, k) => row(x, k + 1)).join('') + '</div>' : '<div class="note">No players match that name.</div>'; }
-  else for (const g of LDR_ORDER) {
-    const m = all.filter((x) => x.g === g); if (!m.length) continue; const n = S.ldrN[g] || 5;
-    h += '<div class="sec">' + esc((GROUPNAME[g] || g).replace(/^./, (c) => c.toUpperCase())) + '</div><div class="list">' + head + m.slice(0, n).map((x, k) => row(x, k + 1)).join('') + '</div>' +
-      '<div class="morebar">' + (n < m.length ? '<button data-more="' + g + '">Show more</button>' : '') + (n > 5 ? '<button data-less="' + g + '">Show less</button>' : '') + '</div>';
+  if (q.length >= 2) {
+    const hit = (x) => x.n.toLowerCase().includes(q) || x.tn.toLowerCase().includes(q) || x.full.toLowerCase().includes(q) || x.ab.toLowerCase() === q;
+    const m = all.filter(hit).slice(0, 60);
+    h = m.length ? '<div class="list">' + head + m.map((x, k) => row(x, k + 1)).join('') + '</div>' + (m.length === 60 ? '<div class="note">Showing the first 60 — type more to narrow it down.</div>' : '') : '<div class="note">No players or teams match that.</div>';
   }
   $('#ldrl', el).innerHTML = h;
   el.querySelectorAll('[data-t]').forEach((b) => b.addEventListener('click', () => playerSheet(+b.dataset.t, +b.dataset.j)));
-  el.querySelectorAll('[data-more]').forEach((b) => b.addEventListener('click', () => { S.ldrN[b.dataset.more] = (S.ldrN[b.dataset.more] || 5) + 10; haptic(); fillLeaders(el); }));
-  el.querySelectorAll('[data-less]').forEach((b) => b.addEventListener('click', () => { S.ldrN[b.dataset.less] = 5; haptic(); fillLeaders(el); }));
 }
 function teamInk(tid) {
   if (tid === S.a) return [CA, 'var(--a-ink)']; if (tid === S.b) return [CB, 'var(--b-ink)'];
@@ -573,7 +569,7 @@ function fillBracket(el) {   // championship odds section (shown at the bottom o
 function fillAbout(el) {   // app / data info, at the very bottom of Betting
   if (!el) return;
   const nE = Object.keys(S.ov).length;
-  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612142031-mxo3555y') + '</div>' +
+  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612142031-mxo37s8t') + '</div>' +
     '<div class="note" style="text-align:center;margin-top:20px">Fair prices, no margin. Not betting advice.</div>';
 }
 
