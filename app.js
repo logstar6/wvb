@@ -221,6 +221,7 @@ async function loadPortal() {
   M._portalKey = new Map(S.portal.entries.map((e) => [e.tid + '|' + e.i, e]));
   portalBanner(); if (S.tab === 'portal') render();
 }
+const schoolName = (s) => String(s || '').replace(/\bUniversity\b/g, 'Univ.').replace(/\bInstitute\b/g, 'Inst.').replace(/\bCollege\b/g, 'Coll.');
 const portalOf = (tid, i) => (M._portalKey ? M._portalKey.get(tid + '|' + i) : null);
 const agoTxt = (iso) => { const h = (Date.now() - new Date(iso)) / 36e5; return h < 1 ? 'just now' : h < 24 ? Math.round(h) + 'h ago' : Math.round(h / 24) + 'd ago'; };
 function portalBanner() {
@@ -228,31 +229,36 @@ function portalBanner() {
   if (!S.portal) return;
   let seen = LS.get('portalSeen', null);
   if (!seen) { seen = new Date(Date.now() - 864e5).toISOString(); LS.set('portalSeen', seen); }     // first use on this device: only the last 24h count as new
-  const fresh = S.portal.entries.filter((e) => e.found > seen && isStar(e.tid, { i: e.i })).sort((a, b) => b.found.localeCompare(a.found));
+  const notable = (e) => isStar(e.tid, { i: e.i }) || (skillPct(e.tid, e.i) ?? 0) >= 96;
+  const evt = (e) => (e.status === 'committed' && e.cfound ? e.cfound : e.found);
+  const fresh = S.portal.entries.filter((e) => evt(e) > seen && notable(e)).sort((a, b) => evt(b).localeCompare(evt(a)));
   if (!fresh.length) return;
   const txt = fresh.length === 1 ? esc(M.players[fresh[0].tid][fresh[0].i].fn + ' ' + M.players[fresh[0].tid][fresh[0].i].ln) + ' (' + esc(team(fresh[0].tid).name) + ') ' + (fresh[0].status === 'committed' ? 'committed to ' + esc(fresh[0].to) : 'entered the transfer portal')
-    : fresh.length + ' star players have new transfer news';
+    : fresh.length + ' top players have new transfer news';
   document.body.insertAdjacentHTML('afterbegin', '<div id="pbanner" class="pbanner"><button class="pbt" id="pbgo"><span class="pbstar">\u2605</span><span>' + txt + '</span></button><button class="pbx" id="pbx" aria-label="dismiss">\u00d7</button></div>');
-  const mark = () => { LS.set('portalSeen', fresh[0].found > S.portal.checked ? fresh[0].found : S.portal.checked); $('#pbanner') && $('#pbanner').remove(); };
+  const mark = () => { LS.set('portalSeen', evt(fresh[0]) > S.portal.checked ? evt(fresh[0]) : S.portal.checked); $('#pbanner') && $('#pbanner').remove(); };
   $('#pbx').addEventListener('click', () => { mark(); haptic(); });
   $('#pbgo').addEventListener('click', () => { mark(); go('portal'); });
 }
 function renderPortal(v) {
   const P = S.portal;
-  const head = '<h1>Transfer Portal</h1><div class="hint">Players found in news headlines, checked every 2 hours from 5am to 11pm. Not a complete list.</div>';
+  const head = '<h1>Transfer Portal</h1>';
   if (!P) { v.innerHTML = head + '<div class="card row"><div class="spin" style="width:22px;height:22px"></div><span class="sub">Loading…</span></div>'; loadPortal(); return; }
   const now = Date.now(), rows = P.entries.map((e) => { const p = M.players[e.tid][e.i]; return { e, p, r: skillPct(e.tid, e.i), isNew: now - new Date(e.found) < 864e5 }; });
   const byR = (a, b) => ((b.r ?? -1) - (a.r ?? -1));
-  const fresh = rows.filter((x) => x.isNew).sort(byR), rest = rows.filter((x) => !x.isNew).sort(byR);
-  const row = (x) => { const [col, ink] = teamInk(x.e.tid), T = team(x.e.tid);
-    return '<button class="li lr prt" data-t="' + x.e.tid + '" data-j="' + x.e.i + '"><div class="av' + (isStar(x.e.tid, { i: x.e.i }) ? ' star' : '') + '" style="background:' + col + ';color:' + ink + '">' + avTxt(x.p) + '</div><div class="k" style="text-align:left"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(x.p.fn + ' ' + x.p.ln) + '</div><div class="tiny">' + esc(x.p.pos || '—') + ' · ' + esc(T.ab || T.name) +
-      (x.e.status === 'committed' ? ' \u2192 <b class="pto">' + esc(x.e.to) + '</b>' : '') + ' · ' + agoTxt(x.e.found) + '</div></div><span class="pst ' + (x.e.status === 'committed' ? 'pc' : 'pe') + '">' + (x.e.status === 'committed' ? 'Committed' : 'In portal') + '</span><span class="cpct">' + pill_(x.r) + '</span></button>'; };
-  const hdr = '<div class="li lr lhead"><span class="grow"></span><span class="cst2">Status</span><span class="cpct">Rating</span></div>';
+  const open = rows.filter((x) => x.e.status !== 'committed'), fresh = open.filter((x) => x.isNew).sort(byR), rest = open.filter((x) => !x.isNew).sort(byR);
+  const done = rows.filter((x) => x.e.status === 'committed').sort((a, b) => (b.e.cfound || '').localeCompare(a.e.cfound || '') || byR(a, b));
+  const sch = (t, name) => '<span class="psch">' + (t ? logo(t, 'xs') : '') + '<span>' + esc(schoolName(t ? t.name : name)) + '</span></span>';
+  const row = (x) => { const [col, ink] = teamInk(x.e.tid), T = team(x.e.tid), to = x.e.status === 'committed' ? M.teams.find((q) => q.name === x.e.to) : null;
+    return '<button class="li lr prt" data-t="' + x.e.tid + '" data-j="' + x.e.i + '"><div class="av' + (isStar(x.e.tid, { i: x.e.i }) ? ' star' : '') + '" style="background:' + col + ';color:' + ink + '">' + avTxt(x.p) + '</div><div class="k" style="text-align:left"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(x.p.fn + ' ' + x.p.ln) + ' <span class="tiny">' + esc(x.p.pos || '') + '</span></div><div class="pline">' +
+      sch(T) + (x.e.status === 'committed' ? '<span class="parr">\u2192</span>' + sch(to, x.e.to) : '') + '</div><div class="tiny">' + agoTxt(x.e.status === 'committed' ? (x.e.cfound || x.e.found) : x.e.found) + '</div></div><span class="cpct">' + pill_(x.r) + '</span></button>'; };
+  const hdr = '<div class="li lr lhead"><span class="grow"></span><span class="cpct">Rating</span></div>';
   const busy = S.portalReq && now - S.portalReq < 6 * 60e3;
   v.innerHTML = head +
-    '<div class="card prow"><div class="grow"><div class="tiny">Last checked</div><b>' + agoTxt(P.checked) + '</b> <span class="tiny">· ' + P.entries.length + ' players</span></div><button class="pref" id="pref"' + (busy ? ' disabled' : '') + '>' + (busy ? '<span class="spin" style="width:16px;height:16px;border-width:2px"></span> Checking…' : '\u21bb Check now') + '</button></div>' +
-    (fresh.length ? '<div class="sec">New in the last 24 hours · ' + fresh.length + '</div><div class="list">' + hdr + fresh.map(row).join('') + '</div>' : '') +
-    (rest.length ? '<div class="sec">' + (fresh.length ? 'Earlier' : 'All players') + ' · by Rating</div><div class="list">' + hdr + rest.map(row).join('') + '</div>' : '') +
+    '<div class="card prow"><div class="grow"><div class="tiny">Last checked</div><b>' + agoTxt(P.checked) + '</b> <span class="tiny">· ' + open.length + ' in portal · ' + done.length + ' committed</span></div><button class="pref" id="pref"' + (busy ? ' disabled' : '') + '>' + (busy ? '<span class="spin" style="width:16px;height:16px;border-width:2px"></span> Checking…' : '\u21bb Check now') + '</button></div>' +
+    (fresh.length ? '<div class="sec">New · last 24 hours</div><div class="list">' + hdr + fresh.map(row).join('') + '</div>' : '') +
+    (rest.length ? '<div class="sec">In portal</div><div class="list">' + hdr + rest.map(row).join('') + '</div>' : '') +
+    (done.length ? '<div class="sec">Committed</div><div class="list">' + hdr + done.map(row).join('') + '</div>' : '') +
     (!rows.length ? '<div class="card sub">No players found yet.</div>' : '');
   v.querySelectorAll('[data-t]').forEach((b) => b.addEventListener('click', () => playerSheet(+b.dataset.t, +b.dataset.j)));
   $('#pref').addEventListener('click', async () => {
@@ -267,7 +273,7 @@ function renderBetting(v) {
   S.oc = S.oc || LS.get('oc', { k: 'am', v: '' });
   const tx = [], tp = []; let c = 0; for (let j = 0; j < r.tot.length; j++) { c += r.tot[j]; if (c > .003 && c < .997) { tx.push(r.t0 + j); tp.push(r.tot[j]); } }
   if (S.tot == null || S.tot < tx[0] || S.tot > tx[tx.length - 1]) S.tot = r.med;
-  v.innerHTML = '<h1>Betting</h1><div class="hint">Fair prices from the model, no bookmaker margin. Compare them with your book.</div>' +
+  v.innerHTML = '<h1>Betting</h1>' +
     mlCard(A, B, pA) + setsCard(A, B, s) +
     '<h2>Total points</h2><div class="card">' + pmfChart('totc', tx, tp, S.tot + .5, 'var(--tx3)', 'var(--green)') +
     '<div class="linebig" id="totl"></div><input class="slider" id="tots" type="range" min="' + tx[0] + '" max="' + tx[tx.length - 1] + '" step="1" value="' + S.tot + '">' +
@@ -320,9 +326,9 @@ function renderLineups(v) {
   const open = S.benchOpen;
   const lhead = '<div class="li lr lhead"><span class="grow"></span><span class="cpct">Team<br>Value</span><span class="cpct">Rating</span><span class="cst">Status</span><span class="chev"></span></div>';
   v.innerHTML = '<h1>Lineups</h1><div class="seg" id="side"><button data-s="a" class="' + (S.side === 'a' ? 'on' : '') + '">' + esc(team(S.a).name) + (nEdits(S.a) ? ' •' : '') + '</button><button data-s="b" class="' + (S.side === 'b' ? 'on' : '') + '">' + esc(team(S.b).name) + (nEdits(S.b) ? ' •' : '') + '</button></div>' +
-    '<div class="hint">Tap a player to mark In / Out or swap. <b>Team Value</b> = how much she matters to her team. <b>Rating</b> = skill per point on court, adjusted for schedule, ranked against players at her position on top-200 teams.</div>' +'<div class="sec">Lineup · ' + inL.length + '</div><div class="list">' + lhead + inL.map(row).join('') + '</div>' +
+    '' +'<div class="sec">Lineup · ' + inL.length + '</div><div class="list">' + lhead + inL.map(row).join('') + '</div>' +
     '<button class="sec" id="bench" style="display:flex;width:100%;justify-content:space-between"><span>Rotation & bench · ' + bench.length + '</span><span>' + (open ? 'Hide' : 'Show') + '</span></button>' + (open ? '<div class="list">' + lhead + bench.map(row).join('') + '</div>' : '') +
-    (nEdits(tid) ? '<button class="btn red" id="reset">Reset ' + esc(T.name) + ' lineup</button>' : '') + (Object.keys(S.ov).length > (nEdits(tid) ? 1 : 0) ? '<button class="btn red" id="resetall">Reset all lineup edits (' + Object.keys(S.ov).length + ' teams)</button>' : '') + '<div id="ldr" class="psearch"><div class="pshead"><span class="psico"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></svg></span><div><b>Player search</b><div class="tiny">Any D1 player, or a school\u2019s full roster</div></div></div><div class="sbox"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></svg><input id="ldrq" placeholder="Name or school" autocomplete="off" autocorrect="off" spellcheck="false" value="' + esc(S.ldrQ || '') + '"><button id="ldrx" class="sclear" aria-label="clear"' + (S.ldrQ ? '' : ' hidden') + '>\u00d7</button></div><div id="ldrl"></div></div>' + '<button class="btn fill" id="nxt">Odds & totals ›</button>';
+    (nEdits(tid) ? '<button class="btn red" id="reset">Reset ' + esc(T.name) + ' lineup</button>' : '') + (Object.keys(S.ov).length > (nEdits(tid) ? 1 : 0) ? '<button class="btn red" id="resetall">Reset all lineup edits (' + Object.keys(S.ov).length + ' teams)</button>' : '') + '<div id="ldr" class="psearch"><div class="pshead"><span class="psico"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></svg></span><div><b>Player search</b></div></div><div class="sbox"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></svg><input id="ldrq" placeholder="Name or school" autocomplete="off" autocorrect="off" spellcheck="false" value="' + esc(S.ldrQ || '') + '"><button id="ldrx" class="sclear" aria-label="clear"' + (S.ldrQ ? '' : ' hidden') + '>\u00d7</button></div><div id="ldrl"></div></div>' + '<button class="btn fill" id="nxt">Odds & totals ›</button>';
   { const el = $('#ldr'), q_ = $('#ldrq'), x_ = $('#ldrx'); const upd = () => { S.ldrQ = q_.value; x_.hidden = !q_.value; fillLeaders(el); }; fillLeaders(el); q_.addEventListener('input', upd); x_.addEventListener('click', () => { q_.value = ''; upd(); q_.focus(); }); el.addEventListener('click', (e) => { const c = e.target.closest('[data-sq]'); if (!c) return; q_.value = c.dataset.sq; upd(); haptic(); }); }
   $('#nxt').addEventListener('click', () => go('betting'));
   v.querySelectorAll('#side button').forEach((b) => b.addEventListener('click', () => { S.side = b.dataset.s; haptic(); render(); }));
@@ -554,7 +560,7 @@ function renderSchedule(v) {
   }).join('');
   v.innerHTML = '<h1>Schedule</h1><div class="seg" id="ssel"><button data-s="a" class="' + (tid === S.a ? 'on' : '') + '">' + esc(team(S.a).name) + '</button><button data-s="b" class="' + (tid === S.b && tid !== S.a ? 'on' : '') + '">' + esc(team(S.b).name) + '</button><button data-s="o" class="' + (other ? 'on' : '') + '">' + (other ? esc(T.name) : 'Other…') + '</button></div>' +
     '<div class="row tiny" style="justify-content:space-between;margin:0 4px 6px"><span>' + rec(T) + ' · conf ' + T.cw + '-' + T.cl + ' · sets ' + T.sw + '-' + T.sl + '</span><button id="sall" style="color:var(--acc);font-weight:600">' + (S.schedAll ? 'Hide sets' : 'Show all sets') + '</button></div>' +
-    '<div class="hint">Tap ≡ on a match to see its set scores.</div><div class="card sched' + (S.schedAll ? ' all' : '') + '">' + (rows || '<div class="sub">No matches</div>') + '</div><div class="note">Results through ' + esc(M.last_match) + '.</div>';
+    '<div class="card sched' + (S.schedAll ? ' all' : '') + '">' + (rows || '<div class="sub">No matches</div>') + '</div><div class="note">Results through ' + esc(M.last_match) + '.</div>';
   v.querySelectorAll('#ssel button').forEach((b) => b.addEventListener('click', () => { const s = b.dataset.s; if (s === 'o') { pickTeam('s'); return; } S.schedTeam = s === 'a' ? S.a : S.b; haptic(); render(); }));
   v.querySelectorAll('.sr .sx').forEach((b) => b.addEventListener('click', () => { b.closest('.sr').classList.toggle('open'); haptic(); }));
   $('#sall').addEventListener('click', () => { S.schedAll = !S.schedAll; haptic(); const y = scrollY; render(); scrollTo(0, y); });
@@ -608,7 +614,7 @@ function fillBracket(el) {   // championship odds section (shown at the bottom o
     '<div class="share" style="margin:8px 0 6px"><i class="grow-x" style="width:' + (r.ch / res[0].ch * 100) + '%;background:' + (i === 0 ? 'var(--green)' : 'var(--acc)') + '"></i></div><div class="row tiny" style="justify-content:space-between"><span>Final Four ' + pct(r.f4, 0) + '</span><span>Title match ' + pct(r.fin, 0) + '</span><span>Fair ' + american(r.ch) + '</span></div></div>').join('') : '';
   const live = bracketGames().filter((x) => x.pos >= 300).sort((a, b) => a.pos - b.pos);
   const gm = live.map((x) => '<div class="li"><div class="k"><div class="tiny">' + roundName(x.pos) + ' · ' + dshort(x.date) + '</div>' + (x.teams.length ? x.teams.map((t) => '<div style="font-weight:' + (t.win ? 800 : 500) + ';opacity:' + (x.state === 'F' && !t.win ? .45 : 1) + '">' + (t.seed ? '<span class="tiny">' + t.seed + '</span> ' : '') + esc(t.name) + (t.win ? ' ✓' : '') + '</div>').join('') : '<div class="sub">TBD</div>') + '</div><div class="v"><small>' + (x.state === 'F' ? 'final' : 'upcoming') + '</small></div></div>').join('');
-  el.innerHTML = '<h2>Championship odds</h2><div class="hint">20,000 simulations of the rest of the NCAA tournament. Your lineup edits apply.</div>' +
+  el.innerHTML = '<h2>Championship odds</h2>' +
     (res ? '<div class="list">' + rows + '</div>' : '<div class="card row"><div class="spin" style="width:22px;height:22px"></div><span class="sub">Simulating…</span></div>') +
     '<button class="btn" id="rerun">Re-run simulation</button>' +
     '<details class="inp"><summary>Tournament games ›</summary><div class="list">' + gm + '</div><div class="note">Bracket fetched ' + esc(M.bracket.fetched || '') + '. Regionals at the #1 seed, Final Four neutral.</div></details>';
@@ -620,7 +626,7 @@ function fillBracket(el) {   // championship odds section (shown at the bottom o
 function fillAbout(el) {   // app / data info, at the very bottom of Betting
   if (!el) return;
   const nE = Object.keys(S.ov).length;
-  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612142031-mxownxn3') + '</div>' +
+  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612142031-mxoxvfau') + '</div>' +
     '<div class="note" style="text-align:center;margin-top:20px">Fair prices, no margin. Not betting advice.</div>';
 }
 
