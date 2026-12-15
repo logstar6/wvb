@@ -292,8 +292,9 @@ const skillGroup = (p) => { const g = posGroup(p.pos); return (g === 'OH' || g =
 const GROUPNAME = { S: 'setters', L: 'liberos / DS', MB: 'middles', OH6: 'six-rotation outside hitters', OHF: 'front-row outside hitters', OPP6: 'six-rotation opposites', OPPF: 'front-row opposites', OH: 'outside hitters', OPP: 'opposites', '': 'all players' };
 // per point on court (per 45 points), NOT shrunk, adjusted for strength of schedule: production drops against stronger opponents by a
 // position-specific amount (within-player 2026 estimate, M.sos per rating unit); p.so = her opponents' average rating minus the league average.
-const sosBeta = (p) => { const s = M.sos || {}, g = skillGroup(p); if (s[g] != null) return s[g]; const v = Object.values(s); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0; };
-const skillOf = (p) => (p.rr ? M.c[0] * p.rr[0] + M.c[1] * p.rr[1] + M.c[2] * p.rr[2] - sosBeta(p) * (p.so || 0) : null);
+// mismatch-aware (model/sos_fit.py): M.sos[group] = [b, h]; p.so = opponents' avg rating minus league avg; p.hz = avg one-sidedness of her matches
+const sosBeta = (p) => { const s = M.sos || {}, g = skillGroup(p); if (s[g]) return s[g]; const v = Object.values(s).filter(Array.isArray); return v.length ? [v.reduce((x, y) => x + y[0], 0) / v.length, v.reduce((x, y) => x + y[1], 0) / v.length] : [0, 0]; };
+const skillOf = (p) => { if (!p.rr) return null; const [b, h] = sosBeta(p); return M.c[0] * p.rr[0] + M.c[1] * p.rr[1] + M.c[2] * p.rr[2] - b * (p.so || 0) - h * (p.hz || 0); };
 function buildPools() {
   if (M._tv) return;
   const tv = [], sk = {}; M._pv = new Map();
@@ -542,7 +543,7 @@ function fillBracket(el) {   // championship odds section (shown at the bottom o
 function fillAbout(el) {   // app / data info, at the very bottom of Betting
   if (!el) return;
   const nE = Object.keys(S.ov).length;
-  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612141922-mxo0o5o9') + '</div>' +
+  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612141955-mxo1vepe') + '</div>' +
     '<div class="note" style="text-align:center;margin-top:20px">Fair prices, no margin. Not betting advice.</div>';
 }
 
