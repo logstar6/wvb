@@ -273,7 +273,8 @@ function renderLineups(v) {
   v.innerHTML = '<h1>Lineups</h1><div class="seg" id="side"><button data-s="a" class="' + (S.side === 'a' ? 'on' : '') + '">' + esc(team(S.a).name) + (nEdits(S.a) ? ' •' : '') + '</button><button data-s="b" class="' + (S.side === 'b' ? 'on' : '') + '">' + esc(team(S.b).name) + (nEdits(S.b) ? ' •' : '') + '</button></div>' +
     '<div class="hint">Tap a player to mark In / Out or swap. <b>Team Value</b> = how much she matters to her team. <b>Rating</b> = skill per point on court vs her position, adjusted for schedule.</div>' +'<div class="sec">Lineup · ' + inL.length + '</div><div class="list">' + lhead + inL.map(row).join('') + '</div>' +
     '<button class="sec" id="bench" style="display:flex;width:100%;justify-content:space-between"><span>Rotation & bench · ' + bench.length + '</span><span>' + (open ? 'Hide' : 'Show') + '</span></button>' + (open ? '<div class="list">' + lhead + bench.map(row).join('') + '</div>' : '') +
-    (nEdits(tid) ? '<button class="btn red" id="reset">Reset ' + esc(T.name) + ' lineup</button>' : '') + (Object.keys(S.ov).length > (nEdits(tid) ? 1 : 0) ? '<button class="btn red" id="resetall">Reset all lineup edits (' + Object.keys(S.ov).length + ' teams)</button>' : '') + '<button class="btn fill" id="nxt">Odds & totals ›</button>';
+    (nEdits(tid) ? '<button class="btn red" id="reset">Reset ' + esc(T.name) + ' lineup</button>' : '') + (Object.keys(S.ov).length > (nEdits(tid) ? 1 : 0) ? '<button class="btn red" id="resetall">Reset all lineup edits (' + Object.keys(S.ov).length + ' teams)</button>' : '') + '<div id="ldr"><h2>League leaders</h2><div class="hint">Every D1 player with 6+ matches, by Rating, then Team Value. Tap a player for details.</div><input class="search" id="ldrq" placeholder="Search players" autocomplete="off" value="' + esc(S.ldrQ || '') + '"><div id="ldrl"></div></div>' + '<button class="btn fill" id="nxt">Odds & totals ›</button>';
+  { const el = $('#ldr'); fillLeaders(el); $('#ldrq').addEventListener('input', (e) => { S.ldrQ = e.target.value; fillLeaders(el); }); }
   $('#nxt').addEventListener('click', () => go('betting'));
   v.querySelectorAll('#side button').forEach((b) => b.addEventListener('click', () => { S.side = b.dataset.s; haptic(); render(); }));
   v.querySelectorAll('.li[data-i]').forEach((el) => el.addEventListener('click', () => playerSheet(tid, +el.dataset.i)));
@@ -325,15 +326,81 @@ function shortStat(p) {
   if (pos === 'L' || pos === 'DS') return b.dps.toFixed(2) + ' digs/set';
   return b.kps.toFixed(2) + ' kills/set';
 }
+const SINGULAR = { S: 'setter', L: 'libero / DS', MB: 'middle', OH6: 'six-rotation outside hitter', OHF: 'front-row outside hitter', OPP6: 'six-rotation opposite', OPPF: 'front-row opposite', OH: 'outside hitter', OPP: 'opposite', '': 'player' };
+const STATDEF = {
+  kps: ['kills per set', (v) => v.toFixed(2)], eff: ['hitting percentage', (v) => v.toFixed(3).replace('0.', '.')], bps: ['blocks per set', (v) => v.toFixed(2)],
+  dps: ['digs per set', (v) => v.toFixed(2)], aps: ['assists per set', (v) => v.toFixed(1)], acs: ['aces per set', (v) => v.toFixed(2)], rep: ['reception error rate', (v) => (v * 100).toFixed(1) + '%', true] };
+const RELEVANT = { OH6: ['kps', 'eff', 'dps', 'rep', 'acs', 'bps'], OHF: ['kps', 'eff', 'bps', 'acs'], OH: ['kps', 'eff', 'dps', 'bps', 'acs'], OPP6: ['kps', 'eff', 'bps', 'acs'], OPPF: ['kps', 'eff', 'bps', 'acs'], OPP: ['kps', 'eff', 'bps', 'acs'], MB: ['eff', 'bps', 'kps', 'acs'], S: ['aps', 'dps', 'acs', 'bps', 'eff'], L: ['dps', 'rep', 'acs', 'aps'], '': ['kps', 'dps', 'acs'] };
+const statsOf = (p) => { const b = p.box; if (!b || b.sp < 1) return null; return { kps: b.kps, eff: b.ta >= 50 && b.eff != null ? b.eff : null, bps: b.bps, dps: b.dps, aps: b.aps, acs: b.ac / b.sp, rep: b.ra >= 50 ? b.re / b.ra : null }; };
+const dispGroup = (p) => { buildPools(); let g = skillGroup(p); if (!M._sk[g]) g = g.replace(/[6F]$/, ''); return g; };
+function statPools() {
+  if (M._bp) return M._bp; buildPools(); const P = {}, so = [];
+  for (const t of M.teams) lineup(M, t.id).rows.forEach((p) => { if (p.so != null) so.push(p.so); const s = statsOf(p); if (!s || p.box.sp < 20) return; const g = dispGroup(p); P[g] = P[g] || {}; for (const k in s) if (s[k] != null) (P[g][k] = P[g][k] || []).push(s[k]); });
+  for (const g in P) for (const k in P[g]) P[g][k].sort((x, y) => x - y);
+  return (M._bp = { P, so: so.sort((x, y) => x - y) });
+}
+const pctAmong = (arr, v, low) => { if (!arr || arr.length < 20 || v == null) return null; let n = 0; for (const x of arr) if (low ? x > v : x < v) n++; return Math.round(n / arr.length * 100); };
+function playerBlurb(tid, p) {
+  const T = team(tid), g = dispGroup(p), sing = SINGULAR[g] || 'player', plural = GROUPNAME[g] || 'players at her position', fn = esc(p.fn || p.ln || 'She');
+  const shareTxt = Math.min(100, Math.round((p.full || 0) * 100));
+  const role = p.lock ? 'an every-match starting ' + sing : p.key ? 'a regular ' + sing : (p.full || 0) >= 0.25 ? 'a rotation ' + sing : 'a reserve ' + sing;
+  const out = [fn + ' is ' + role + ' for ' + esc(T.name) + (shareTxt >= 5 ? ', on court for about ' + shareTxt + '% of points when she plays.' : '.')];
+  const s = statsOf(p);
+  if (!s || p.box.sp < 10) { out.push('She has too few sets this season for a reliable statistical profile.'); return out.join(' '); }
+  const { P, so } = statPools(), pools = P[g] || {};
+  const sc = (RELEVANT[g] || RELEVANT['']).map((k) => ({ k, v: s[k], q: pctAmong(pools[k], s[k], STATDEF[k][2]) })).filter((x) => x.q != null);
+  const top = sc.filter((x) => x.q >= 80).sort((x, y) => y.q - x.q).slice(0, 2);
+  const say = (x) => 'her ' + STATDEF[x.k][1](x.v) + ' ' + STATDEF[x.k][0];
+  const topTxt = (q) => 'top ' + Math.max(1, 100 - q) + '%';
+  if (top.length === 2) out.push('Among ' + plural + ', ' + say(top[0]) + ' is in the ' + topTxt(top[0].q) + ', and ' + say(top[1]) + ' in the ' + topTxt(top[1].q) + '.');
+  else if (top.length === 1) out.push('Her standout number is ' + say(top[0]) + ', in the ' + topTxt(top[0].q) + ' of ' + plural + '.');
+  else if (sc.length) { const best = sc.slice().sort((x, y) => y.q - x.q)[0]; out.push(best.q >= 50 ? 'Her best mark is ' + say(best) + ', above the typical ' + sing + ' (' + ord(best.q) + ' percentile).' : 'Her numbers sit below the typical ' + sing + ' across the board; her best is ' + say(best) + ' (' + ord(best.q) + ' percentile).'); }
+  const weak = sc.filter((x) => x.q <= 20 && !top.includes(x)).sort((x, y) => x.q - y.q)[0];
+  const tv = teamValPct(tid, p.i), rt = skillPct(tid, p.i), soq = p.so != null ? pctAmong(so, p.so) : null;
+  if (weak) out.push('One weak spot: ' + say(weak) + ' is in the bottom ' + Math.max(1, weak.q) + '%.');
+  else if (rt != null && tv - rt >= 25) out.push('Her Team Value is well above her Rating: she carries a big role more than she dominates per point.');
+  else if (rt != null && rt - tv >= 25) out.push('Her Rating is well above her Team Value: very productive on court, but in a limited role.');
+  else if (soq != null && soq >= 85) out.push('She has done it against one of the toughest schedules in D1, which lifts her Rating.');
+  else if (soq != null && soq <= 15) out.push('Her schedule has been one of the softest in D1, and her Rating is adjusted down for it.');
+  return out.join(' ');
+}
+function leaderRows() {
+  if (M._ldr) return M._ldr; buildPools(); const L = [];
+  for (const t of M.teams) lineup(M, t.id).rows.forEach((p) => { const r = skillPct(t.id, p.i); if (r == null) return; L.push({ tid: t.id, i: p.i, n: (p.fn || '') + ' ' + (p.ln || ''), ab: t.ab || t.name, tn: t.name, g: dispGroup(p), r, tv: teamValPct(t.id, p.i), s: M._pv.get(t.id + '|' + p.i).s, st: shortStat(p), pos: p.pos || '' }); });
+  L.sort((x, y) => (y.r - x.r) || (y.tv - x.tv) || (y.s - x.s));
+  return (M._ldr = L);
+}
+const LDR_ORDER = ['S', 'OH6', 'OHF', 'OH', 'OPP6', 'OPPF', 'OPP', 'MB', 'L'];
+function fillLeaders(el) {
+  if (!el) return;
+  S.ldrN = S.ldrN || {}; const q = (S.ldrQ || '').trim().toLowerCase(), all = leaderRows();
+  const row = (x, k) => '<button class="li lr2" data-t="' + x.tid + '" data-j="' + x.i + '"><span class="rk2">' + k + '</span><div class="k"><div class="ln2">' + esc(x.n) + '</div><div class="tiny">' + (q ? esc(x.pos) + ' · ' : '') + esc(x.st) + '</div></div><span class="sch">' + esc(x.ab) + '</span><span class="cpct">' + pill_(x.tv) + '</span><span class="cpct">' + pill_(x.r) + '</span></button>';
+  const head = '<div class="li lr2 lhead"><span class="rk2">#</span><span class="grow">Player</span><span class="sch">School</span><span class="cpct">Team<br>Value</span><span class="cpct">Rating</span></div>';
+  let h = '';
+  if (q) { const m = all.filter((x) => x.n.toLowerCase().includes(q)).slice(0, 40); h = m.length ? '<div class="list">' + head + m.map((x, k) => row(x, k + 1)).join('') + '</div>' : '<div class="note">No players match that name.</div>'; }
+  else for (const g of LDR_ORDER) {
+    const m = all.filter((x) => x.g === g); if (!m.length) continue; const n = S.ldrN[g] || 5;
+    h += '<div class="sec">' + esc((GROUPNAME[g] || g).replace(/^./, (c) => c.toUpperCase())) + '</div><div class="list">' + head + m.slice(0, n).map((x, k) => row(x, k + 1)).join('') + '</div>' +
+      '<div class="morebar">' + (n < m.length ? '<button data-more="' + g + '">Show more</button>' : '') + (n > 5 ? '<button data-less="' + g + '">Show less</button>' : '') + '</div>';
+  }
+  $('#ldrl', el).innerHTML = h;
+  el.querySelectorAll('[data-t]').forEach((b) => b.addEventListener('click', () => playerSheet(+b.dataset.t, +b.dataset.j)));
+  el.querySelectorAll('[data-more]').forEach((b) => b.addEventListener('click', () => { S.ldrN[b.dataset.more] = (S.ldrN[b.dataset.more] || 5) + 10; haptic(); fillLeaders(el); }));
+  el.querySelectorAll('[data-less]').forEach((b) => b.addEventListener('click', () => { S.ldrN[b.dataset.less] = 5; haptic(); fillLeaders(el); }));
+}
+function teamInk(tid) {
+  if (tid === S.a) return [CA, 'var(--a-ink)']; if (tid === S.b) return [CB, 'var(--b-ink)'];
+  const c = readable(hex(team(tid).col?.[0])); return [toHex(c), lumi(c) > 0.45 ? '#000' : '#fff'];
+}
 function playerSheet(tid, i) {
-  const col = tid === S.a ? CA : CB, ink = tid === S.a ? 'var(--a-ink)' : 'var(--b-ink)';
+  const [col, ink] = teamInk(tid);
   const p = lineup(M, tid, ovOf(tid)).rows[i], b = p.box, st = p.ov || 'auto';
   const autoTxt = p.auto === 0 ? 'out' : p.auto >= p.full - 1e-9 ? 'in' : Math.round(p.auto * 100) + '%';
   const why = p.ov ? 'Your edit.' : p.flag === 'out' ? 'Assumed out: a regular who did not play her team\u2019s last match.' : p.flag === 'part' ? 'Counted part-time: started the last match but does not start every match.' : p.lock ? 'Every-match starter.' : p.key ? 'Main player (50%+ of points when she plays).' : 'Rotation player, counted at her usual share.';
   const cell = (k, v) => '<div style="background:var(--card2);border-radius:12px;padding:10px;text-align:center"><b style="font-size:20px;font-variant-numeric:tabular-nums">' + v + '</b><div class="tiny">' + k + '</div></div>';
   const grid = b ? '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0">' + cell('kills/set', b.kps.toFixed(2)) + cell('hitting', b.eff == null ? '—' : b.eff.toFixed(3).replace('0.', '.')) + cell('blocks/set', b.bps.toFixed(2)) + cell('digs/set', b.dps.toFixed(2)) + cell('assists/set', b.aps.toFixed(1)) + cell('sets', b.sp) + '</div>' : '<div class="note">No 2026 box score line.</div>';
   openSheet('<div class="row" style="margin:6px 0 4px"><div class="av' + (isStar(tid, p) ? ' star' : '') + '" style="width:52px;height:52px;font-size:18px;background:' + col + ';color:' + ink + '">' + avTxt(p) + '</div><div class="grow"><h3 style="margin:0">' + esc(p.fn + ' ' + p.ln) + '</h3><div class="sub">' + esc(p.pos || '—') + ' · ' + esc(team(tid).name) + '</div></div></div>' + '<div class="pr2 top"><div>' + pctPill(tid, p, true) + '<div class="tiny">team value</div></div><div>' + skPill(tid, p, true) + '<div class="tiny">rating</div></div></div>' +
-    '<div class="note">' + why + '</div>' + grid +
+    '<div class="blurb">' + playerBlurb(tid, p) + '</div><div class="note">' + why + '</div>' + grid +
     '<div class="share"><i style="width:' + Math.min(p.e, 1.05) * 100 / 1.05 + '%;background:' + col + '"></i><em style="left:' + Math.min(p.full, 1.05) * 100 / 1.05 + '%"></em></div><div class="tiny" style="margin-bottom:12px">Counted for ' + Math.min(100, Math.round(p.e * 100)) + '% of points · ' + Math.min(100, Math.round(p.full * 100)) + '% when she plays</div>' +
     '<div class="ctl"><div class="seg" id="pst"><button data-st="auto" class="' + (st === 'auto' ? 'on' : '') + '">Auto · ' + autoTxt + '</button><button data-st="in" class="in ' + (st === 'in' ? 'on' : '') + '">In</button><button data-st="out" class="out ' + (st === 'out' ? 'on' : '') + '">Out</button></div></div>' +
     '<button class="btn" id="pswap">Swap with another player</button><div class="note"><b>Team Value</b> ranks her value at her normal playing time against every D1 regular (20+ sets, all positions): ' + sgn(p.wp) + ' win-prob points. <b>Rating</b> ranks what she produces per point on court (kills, aces, blocks, digs, assists, minus all errors) against D1 ' + skillGroupName(tid, p) + ' with 6+ matches, adjusted for strength of schedule (' + (p.so == null ? 'unknown' : p.so > 0.02 ? 'tougher than average' : p.so < -0.02 ? 'softer than average' : 'about average') + ')' + (skillPct(tid, p.i) == null ? '; blank because she has fewer than 6 matches' : '') + '.</div>', (bd) => {
@@ -479,7 +546,7 @@ function fillBracket(el) {   // championship odds section (shown at the bottom o
 function fillAbout(el) {   // app / data info, at the very bottom of Betting
   if (!el) return;
   const nE = Object.keys(S.ov).length;
-  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612141823-mxnyl01h') + '</div>' +
+  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612141846-mxnzjnva') + '</div>' +
     '<div class="note" style="text-align:center;margin-top:20px">Fair prices, no margin. Not betting advice.</div>';
 }
 

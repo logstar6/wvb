@@ -292,3 +292,17 @@ html,body{overflow-x:hidden;max-width:100%}
 .tts{font-size:12px;color:var(--tx2);margin-bottom:6px}
 .tt b{font-size:24px;font-variant-numeric:tabular-nums;margin-right:8px}
 .tt span{font-size:14px;color:var(--tx2);font-weight:600;font-variant-numeric:tabular-nums}
+
+.blurb{font-size:15px;line-height:1.45;margin:10px 2px 4px;color:var(--tx)}
+.lr2{min-height:38px;padding:6px 10px;gap:8px;font-size:13.5px}
+.lr2 .k{min-width:0;text-align:left}
+.lr2 .ln2{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lr2 .tiny{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lr2 .rk2{width:20px;flex:none;color:var(--tx2);font-size:12px;font-variant-numeric:tabular-nums;text-align:right}
+.lr2 .sch{width:46px;flex:none;text-align:center;font-weight:700;font-size:11.5px;color:var(--tx2);white-space:nowrap;overflow:hidden}
+.lr2 .cpct{width:36px}
+.lr2 .wpct{font-size:12px;min-width:30px;padding:2px 0}
+.lr2.lhead{font-size:10.5px;min-height:0}
+.morebar{display:flex;gap:16px;justify-content:center;margin:-4px 0 6px}
+.morebar button{color:var(--acc);font-weight:600;font-size:14px;padding:6px}
+#ldr .search{margin-top:2px}
