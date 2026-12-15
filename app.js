@@ -213,6 +213,55 @@ function setsCard(A, B, s) {
     line('−2.5', 'sweep 3-0', s[0], s[5]) + '</div>' +
     '<h2>Total sets</h2><div class="tgrid">' + tile('Over 3.5', '4 or 5 sets', o35) + tile('Under 3.5', 'sweep', 1 - o35) + tile('Over 4.5', 'goes to 5', o45) + tile('Under 4.5', '3 or 4 sets', 1 - o45) + '</div>';
 }
+// ---------- PORTAL (transfer portal tracker; data/portal.json written by portal/portal.mjs on SimPC) ----------
+const NTFY = 'https://ntfy.sh/wvb-portal-mkb8epm6alx9';
+async function loadPortal() {
+  try { const r = await fetch('data/portal.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return; S.portal = await r.json(); } catch { return; }
+  S.portal.entries = (S.portal.entries || []).filter((e) => M.teamIx.has(e.tid) && (M.players[e.tid] || [])[e.i]);
+  M._portalKey = new Map(S.portal.entries.map((e) => [e.tid + '|' + e.i, e]));
+  portalBanner(); if (S.tab === 'portal') render();
+}
+const portalOf = (tid, i) => (M._portalKey ? M._portalKey.get(tid + '|' + i) : null);
+const agoTxt = (iso) => { const h = (Date.now() - new Date(iso)) / 36e5; return h < 1 ? 'just now' : h < 24 ? Math.round(h) + 'h ago' : Math.round(h / 24) + 'd ago'; };
+function portalBanner() {
+  const old = $('#pbanner'); old && old.remove();
+  if (!S.portal) return;
+  let seen = LS.get('portalSeen', null);
+  if (!seen) { seen = new Date(Date.now() - 864e5).toISOString(); LS.set('portalSeen', seen); }     // first use on this device: only the last 24h count as new
+  const fresh = S.portal.entries.filter((e) => e.found > seen && isStar(e.tid, { i: e.i })).sort((a, b) => b.found.localeCompare(a.found));
+  if (!fresh.length) return;
+  const txt = fresh.length === 1 ? esc(M.players[fresh[0].tid][fresh[0].i].fn + ' ' + M.players[fresh[0].tid][fresh[0].i].ln) + ' (' + esc(team(fresh[0].tid).name) + ') ' + (fresh[0].status === 'committed' ? 'committed to ' + esc(fresh[0].to) : 'entered the transfer portal')
+    : fresh.length + ' star players have new transfer news';
+  document.body.insertAdjacentHTML('afterbegin', '<div id="pbanner" class="pbanner"><button class="pbt" id="pbgo"><span class="pbstar">\u2605</span><span>' + txt + '</span></button><button class="pbx" id="pbx" aria-label="dismiss">\u00d7</button></div>');
+  const mark = () => { LS.set('portalSeen', fresh[0].found > S.portal.checked ? fresh[0].found : S.portal.checked); $('#pbanner') && $('#pbanner').remove(); };
+  $('#pbx').addEventListener('click', () => { mark(); haptic(); });
+  $('#pbgo').addEventListener('click', () => { mark(); go('portal'); });
+}
+function renderPortal(v) {
+  const P = S.portal;
+  const head = '<h1>Transfer Portal</h1><div class="hint">Players found in news headlines, checked every 2 hours from 5am to 11pm. Not a complete list.</div>';
+  if (!P) { v.innerHTML = head + '<div class="card row"><div class="spin" style="width:22px;height:22px"></div><span class="sub">Loading…</span></div>'; loadPortal(); return; }
+  const now = Date.now(), rows = P.entries.map((e) => { const p = M.players[e.tid][e.i]; return { e, p, r: skillPct(e.tid, e.i), isNew: now - new Date(e.found) < 864e5 }; });
+  const byR = (a, b) => ((b.r ?? -1) - (a.r ?? -1));
+  const fresh = rows.filter((x) => x.isNew).sort(byR), rest = rows.filter((x) => !x.isNew).sort(byR);
+  const row = (x) => { const [col, ink] = teamInk(x.e.tid), T = team(x.e.tid);
+    return '<button class="li lr prt" data-t="' + x.e.tid + '" data-j="' + x.e.i + '"><div class="av' + (isStar(x.e.tid, { i: x.e.i }) ? ' star' : '') + '" style="background:' + col + ';color:' + ink + '">' + avTxt(x.p) + '</div><div class="k" style="text-align:left"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(x.p.fn + ' ' + x.p.ln) + '</div><div class="tiny">' + esc(x.p.pos || '—') + ' · ' + esc(T.ab || T.name) +
+      (x.e.status === 'committed' ? ' \u2192 <b class="pto">' + esc(x.e.to) + '</b>' : '') + ' · ' + agoTxt(x.e.found) + '</div></div><span class="pst ' + (x.e.status === 'committed' ? 'pc' : 'pe') + '">' + (x.e.status === 'committed' ? 'Committed' : 'In portal') + '</span><span class="cpct">' + pill_(x.r) + '</span></button>'; };
+  const hdr = '<div class="li lr lhead"><span class="grow"></span><span class="cst2">Status</span><span class="cpct">Rating</span></div>';
+  const busy = S.portalReq && now - S.portalReq < 6 * 60e3;
+  v.innerHTML = head +
+    '<div class="card prow"><div class="grow"><div class="tiny">Last checked</div><b>' + agoTxt(P.checked) + '</b> <span class="tiny">· ' + P.entries.length + ' players</span></div><button class="pref" id="pref"' + (busy ? ' disabled' : '') + '>' + (busy ? '<span class="spin" style="width:16px;height:16px;border-width:2px"></span> Checking…' : '\u21bb Check now') + '</button></div>' +
+    (fresh.length ? '<div class="sec">New in the last 24 hours · ' + fresh.length + '</div><div class="list">' + hdr + fresh.map(row).join('') + '</div>' : '') +
+    (rest.length ? '<div class="sec">' + (fresh.length ? 'Earlier' : 'All players') + ' · by Rating</div><div class="list">' + hdr + rest.map(row).join('') + '</div>' : '') +
+    (!rows.length ? '<div class="card sub">No players found yet.</div>' : '');
+  v.querySelectorAll('[data-t]').forEach((b) => b.addEventListener('click', () => playerSheet(+b.dataset.t, +b.dataset.j)));
+  $('#pref').addEventListener('click', async () => {
+    try { await fetch(NTFY, { method: 'POST', body: 'run' }); } catch { toast('Could not reach the checker'); return; }
+    S.portalReq = Date.now(); const before = P.checked; haptic(); toast('Check requested'); render();
+    const t0 = Date.now(), poll = setInterval(async () => { await loadPortal(); if ((S.portal && S.portal.checked !== before) || Date.now() - t0 > 6 * 60e3) { clearInterval(poll); S.portalReq = 0; if (S.tab === 'portal') render(); if (S.portal.checked !== before) toast('Portal updated'); } }, 20000);
+  });
+}
+
 function renderBetting(v) {
   const A = team(S.a), B = team(S.b), r = cur(), s = r.score, pA = r.pA, pB = 1 - pA;
   S.oc = S.oc || LS.get('oc', { k: 'am', v: '' });
@@ -424,7 +473,7 @@ function playerSheet(tid, i) {
   const why = p.ov ? 'Your edit.' : p.flag === 'out' ? 'Assumed out: she did not play her team\u2019s last match.' : p.flag === 'part' ? 'Counted part-time in this lineup.' : '';
   const cell = (k, v) => '<div style="background:var(--card2);border-radius:12px;padding:10px;text-align:center"><b style="font-size:20px;font-variant-numeric:tabular-nums">' + v + '</b><div class="tiny">' + k + '</div></div>';
   const grid = b ? '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0">' + cell('kills/set', b.kps.toFixed(2)) + cell('hitting', b.eff == null ? '—' : b.eff.toFixed(3).replace('0.', '.')) + cell('blocks/set', b.bps.toFixed(2)) + cell('digs/set', b.dps.toFixed(2)) + cell('assists/set', b.aps.toFixed(1)) + cell('sets', b.sp) + '</div>' : '<div class="note">No 2026 box score line.</div>';
-  openSheet('<div class="row" style="margin:6px 0 4px"><div class="av' + (isStar(tid, p) ? ' star' : '') + '" style="width:52px;height:52px;font-size:18px;background:' + col + ';color:' + ink + '">' + avTxt(p) + '</div><div class="grow"><h3 style="margin:0">' + esc(p.fn + ' ' + p.ln) + '</h3><div class="sub">' + esc(p.pos || '—') + ' · ' + esc(team(tid).name) + '</div>' + careerTxt(p) + '</div></div>' + '<div class="pr2 top"><div>' + pctPill(tid, p, true) + '<div class="tiny">team value</div></div><div>' + skPill(tid, p, true) + '<div class="tiny">rating</div></div></div>' +
+  openSheet('<div class="row" style="margin:6px 0 4px"><div class="av' + (isStar(tid, p) ? ' star' : '') + '" style="width:52px;height:52px;font-size:18px;background:' + col + ';color:' + ink + '">' + avTxt(p) + '</div><div class="grow"><h3 style="margin:0">' + esc(p.fn + ' ' + p.ln) + '</h3><div class="sub">' + esc(p.pos || '—') + ' · ' + esc(team(tid).name) + '</div>' + careerTxt(p) + (portalOf(tid, i) ? '<div class="ptag ' + (portalOf(tid, i).status === "committed" ? "pc" : "pe") + '">' + (portalOf(tid, i).status === "committed" ? "Committed to " + esc(portalOf(tid, i).to) : "In the transfer portal") + '</div>' : '') + '</div></div>' + '<div class="pr2 top"><div>' + pctPill(tid, p, true) + '<div class="tiny">team value</div></div><div>' + skPill(tid, p, true) + '<div class="tiny">rating</div></div></div>' +
     '<div class="blurb">' + playerBlurb(tid, p) + '</div>' + (why ? '<div class="note">' + why + '</div>' : '') + grid +
     '<div class="share"><i style="width:' + Math.min(p.e, 1.05) * 100 / 1.05 + '%;background:' + col + '"></i><em style="left:' + Math.min(p.full, 1.05) * 100 / 1.05 + '%"></em></div><div class="tiny" style="margin-bottom:12px">Sees action on about ' + Math.min(100, Math.round(p.full * 100)) + '% of points' + (Math.abs(p.e - p.full) > 0.05 ? ' \u00b7 set at ' + Math.min(100, Math.round(p.e * 100)) + '% for this match' : '') + '</div>' +
     '<div class="ctl"><div class="seg" id="pst"><button data-st="auto" class="' + (st === 'auto' ? 'on' : '') + '">Auto · ' + autoTxt + '</button><button data-st="in" class="in ' + (st === 'in' ? 'on' : '') + '">In</button><button data-st="out" class="out ' + (st === 'out' ? 'on' : '') + '">Out</button></div></div>' +
@@ -571,7 +620,7 @@ function fillBracket(el) {   // championship odds section (shown at the bottom o
 function fillAbout(el) {   // app / data info, at the very bottom of Betting
   if (!el) return;
   const nE = Object.keys(S.ov).length;
-  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612142031-mxorftn4') + '</div>' +
+  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612142031-mxownxn3') + '</div>' +
     '<div class="note" style="text-align:center;margin-top:20px">Fair prices, no margin. Not betting advice.</div>';
 }
 
@@ -581,10 +630,10 @@ function miniBar() {
   return '<button class="mbar" id="mbar"><div class="mrow">' + logo(A, 'xs') + '<span class="mn">' + esc(A.name) + '</span><b style="color:var(--a)">' + pct(r.pA, 0) + '</b><span class="mv">v</span><b style="color:var(--b)">' + pct(1 - r.pA, 0) + '</b><span class="mn r">' + esc(B.name) + '</span>' + logo(B, 'xs') + '</div>' +
     '<div class="msub">' + esc(siteLabel()) + (ed && Math.abs(dl) > 5e-4 ? ' · your lineups ' + sgn(dl * 100) + ' pts' : '') + ' · <span style="color:var(--acc)">Change</span></div></button>';
 }
-const TABS = ['match', 'lineups', 'schedule', 'betting'];
+const TABS = ['match', 'lineups', 'schedule', 'portal', 'betting'];
 function render() {
   const v = $('#view');
-  try { teamColors(); ({ match: renderMatch, lineups: renderLineups, schedule: renderSchedule, betting: renderBetting })[S.tab](v); if (S.tab !== 'match') { v.insertAdjacentHTML('afterbegin', miniBar()); $('#mbar').addEventListener('click', () => go('match')); } }
+  try { teamColors(); ({ match: renderMatch, lineups: renderLineups, schedule: renderSchedule, portal: renderPortal, betting: renderBetting })[S.tab](v); if (S.tab !== 'match') { v.insertAdjacentHTML('afterbegin', miniBar()); $('#mbar').addEventListener('click', () => go('match')); } }
   catch (e) { console.error(e); v.innerHTML = '<h1>Oops</h1><div class="card sub">Something went wrong: ' + esc(e.message) + '</div><button class="btn" id="rst">Reset this screen</button>'; $('#rst').onclick = () => { S.ov = {}; save(); location.reload(); }; }
 }
 function go(tab) { const from = TABS.indexOf(S.tab), to = TABS.indexOf(tab); const vw = $('#view'); vw.classList.remove('fromL', 'fromR'); void vw.offsetWidth; if (from >= 0 && to >= 0 && from !== to) vw.classList.add(to > from ? 'fromR' : 'fromL'); S.tab = tab; document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab)); scrollTo(0, 0); haptic(); if (tab === 'betting') S.bracket = null; render(); }
@@ -605,5 +654,7 @@ async function boot() {
   else if (up.length) { S.a = up[0].a; S.b = up[0].b; S.site = up[0].site; }
   else { const t = [...M.teams].sort((x, y) => y.r - x.r); S.a = t[0].id; S.b = t[1].id; }
   render();
+  loadPortal();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) loadPortal(); });
 }
 boot().catch((e) => { $('#view').innerHTML = '<div class="splash"><div>Could not load the model.</div><div class="tiny">' + esc(e.message) + '</div></div>'; });

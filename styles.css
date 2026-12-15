@@ -326,3 +326,20 @@ html,body{overflow-x:hidden;max-width:100%}
 .lr2.lhead{align-items:flex-end}
 .lr2.lhead .cpct{display:block;line-height:1.1;font-size:9.5px;text-align:center;white-space:normal}
 .lr2.lhead .sch,.lr2.lhead .rk2{font-size:9.5px}
+
+/* portal */
+.pbanner{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:6px;margin:0;padding:calc(var(--sat) + 8px) 12px 8px;background:linear-gradient(90deg,#b8860b,#d4a017);color:#1a1200;font-weight:700;font-size:14px;box-shadow:0 2px 12px rgba(0,0,0,.35)}
+.pbt{flex:1;display:flex;align-items:center;gap:8px;text-align:left;color:inherit;min-width:0}
+.pbt span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pbstar{font-size:18px}
+.pbx{width:30px;height:30px;border-radius:50%;background:rgba(0,0,0,.18);color:#1a1200;font-size:20px;line-height:30px;flex:none}
+.prow{display:flex;align-items:center;gap:12px}
+.pref{background:var(--acc);color:#fff;border-radius:12px;padding:10px 14px;font-weight:700;font-size:15px;display:flex;align-items:center;gap:8px;flex:none}
+.pref:disabled{opacity:.7}
+.pst{font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;flex:none;width:72px;text-align:center}
+.cst2{width:72px;text-align:center;flex:none}
+.pe,.ptag.pe{background:color-mix(in srgb,#d4a017 25%,transparent);color:#d4a017}
+.pc,.ptag.pc{background:color-mix(in srgb,var(--green) 22%,transparent);color:var(--green)}
+.pto{color:var(--green)}
+.ptag{display:inline-block;margin-top:5px;font-size:12px;font-weight:800;padding:3px 9px;border-radius:999px}
+.tabbar button span{font-size:10px}
