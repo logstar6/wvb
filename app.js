@@ -341,28 +341,24 @@ function statPools() {
 }
 const pctAmong = (arr, v, low) => { if (!arr || arr.length < 20 || v == null) return null; let n = 0; for (const x of arr) if (low ? x > v : x < v) n++; return Math.round(n / arr.length * 100); };
 function playerBlurb(tid, p) {
-  const T = team(tid), g = dispGroup(p), sing = SINGULAR[g] || 'player', plural = GROUPNAME[g] || 'players at her position', fn = esc(p.fn || p.ln || 'She');
-  const shareTxt = Math.min(100, Math.round((p.full || 0) * 100));
-  const role = p.lock ? 'an every-match starting ' + sing : p.key ? 'a regular ' + sing : (p.full || 0) >= 0.25 ? 'a rotation ' + sing : 'a reserve ' + sing;
-  const out = [fn + ' is ' + role + ' for ' + esc(T.name) + (shareTxt >= 5 ? ', on court for about ' + shareTxt + '% of points when she plays.' : '.')];
+  // 1-2 short sentences: her most notable stat(s) vs her group, plus at most one short context note
+  const g = dispGroup(p), plural = GROUPNAME[g] || 'players at her position', sing = SINGULAR[g] || 'player';
   const s = statsOf(p);
-  if (!s || p.box.sp < 10) { out.push('She has too few sets this season for a reliable statistical profile.'); return out.join(' '); }
+  if (!s || p.box.sp < 10) return 'Too few sets this season for a statistical profile.';
+  const SHORT = { kps: 'kills/set', eff: 'hitting', bps: 'blocks/set', dps: 'digs/set', aps: 'assists/set', acs: 'aces/set', rep: 'reception error rate' };
   const { P, so } = statPools(), pools = P[g] || {};
   const sc = (RELEVANT[g] || RELEVANT['']).map((k) => ({ k, v: s[k], q: pctAmong(pools[k], s[k], STATDEF[k][2]) })).filter((x) => x.q != null);
-  const top = sc.filter((x) => x.q >= 80).sort((x, y) => y.q - x.q).slice(0, 2);
-  const say = (x) => 'her ' + STATDEF[x.k][1](x.v) + ' ' + STATDEF[x.k][0];
-  const topTxt = (q) => 'top ' + Math.max(1, 100 - q) + '%';
-  if (top.length === 2) out.push('Among ' + plural + ', ' + say(top[0]) + ' is in the ' + topTxt(top[0].q) + ', and ' + say(top[1]) + ' in the ' + topTxt(top[1].q) + '.');
-  else if (top.length === 1) out.push('Her standout number is ' + say(top[0]) + ', in the ' + topTxt(top[0].q) + ' of ' + plural + '.');
-  else if (sc.length) { const best = sc.slice().sort((x, y) => y.q - x.q)[0]; out.push(best.q >= 50 ? 'Her best mark is ' + say(best) + ', above the typical ' + sing + ' (' + ord(best.q) + ' percentile).' : 'Her numbers sit below the typical ' + sing + ' across the board; her best is ' + say(best) + ' (' + ord(best.q) + ' percentile).'); }
-  const weak = sc.filter((x) => x.q <= 20 && !top.includes(x)).sort((x, y) => x.q - y.q)[0];
+  const f = (x) => SHORT[x.k] + ' (' + STATDEF[x.k][1](x.v) + ')';
+  const top = sc.filter((x) => x.q >= 85).sort((x, y) => y.q - x.q).slice(0, 2);
+  const weak = sc.filter((x) => x.q <= 15).sort((x, y) => x.q - y.q)[0];
+  let s1;
+  if (top.length) s1 = 'Top ' + Math.max(1, 100 - top[0].q) + '% of ' + plural + ' in ' + f(top[0]) + (top[1] ? ' and top ' + Math.max(1, 100 - top[1].q) + '% in ' + f(top[1]) : '') + '.';
+  else if (weak) s1 = 'Bottom ' + Math.max(1, weak.q) + '% of ' + plural + ' in ' + f(weak) + '.';
+  else if (sc.length) { const b = sc.slice().sort((x, y) => y.q - x.q)[0]; s1 = b.q >= 50 ? 'Best stat: ' + f(b) + ', ' + ord(b.q) + ' percentile among ' + plural + '.' : 'Below-average numbers for a ' + sing + '.'; }
+  else s1 = '';
   const tv = teamValPct(tid, p.i), rt = skillPct(tid, p.i), soq = p.so != null ? pctAmong(so, p.so) : null;
-  if (weak) out.push('One weak spot: ' + say(weak) + ' is in the bottom ' + Math.max(1, weak.q) + '%.');
-  else if (rt != null && tv - rt >= 25) out.push('Her Team Value is well above her Rating: she carries a big role more than she dominates per point.');
-  else if (rt != null && rt - tv >= 25) out.push('Her Rating is well above her Team Value: very productive on court, but in a limited role.');
-  else if (soq != null && soq >= 85) out.push('She has done it against one of the toughest schedules in D1, which lifts her Rating.');
-  else if (soq != null && soq <= 15) out.push('Her schedule has been one of the softest in D1, and her Rating is adjusted down for it.');
-  return out.join(' ');
+  const s2 = rt != null && rt - tv >= 25 ? 'Big impact in a limited role.' : rt != null && tv - rt >= 25 ? 'Valuable mainly for the size of her role.' : soq != null && soq >= 90 ? 'Done against a top-10% schedule.' : soq != null && soq <= 10 ? 'Soft schedule (bottom 10%).' : '';
+  return (s1 + ' ' + s2).trim();
 }
 function leaderRows() {
   if (M._ldr) return M._ldr; buildPools(); const L = [];
@@ -546,7 +542,7 @@ function fillBracket(el) {   // championship odds section (shown at the bottom o
 function fillAbout(el) {   // app / data info, at the very bottom of Betting
   if (!el) return;
   const nE = Object.keys(S.ov).length;
-  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612141846-mxnzjnva') + '</div>' +
+  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612141846-mxo0ba5f') + '</div>' +
     '<div class="note" style="text-align:center;margin-top:20px">Fair prices, no margin. Not betting advice.</div>';
 }
 
