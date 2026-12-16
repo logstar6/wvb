@@ -408,6 +408,13 @@ function careerTxt(p) {   // D1 seasons played (our data, 2021+) and previous sc
   const yr = (s) => String(s).slice(2), prev = grp.map((x) => { const T = M.teamIx.has(x.t) ? team(x.t).name : 'another school'; return esc(T) + ' ' + (x.a === x.b ? "'" + yr(x.a) : "'" + yr(x.a) + '\u2013' + yr(x.b)); });
   return '<div class="tiny" style="margin-top:2px">' + ord(p.cy[0]) + ' D1 season' + (prev.length ? ' \u00b7 previously ' + prev.join(', ') : '') + '</div>';
 }
+function statRow2(p) {   // position-relevant second row in the player card
+  const b = p.box; if (!b || !b.sp) return '';
+  const g = dispGroup(p).replace(/[6F]$/, ''), sp = b.sp, f2 = (v) => v.toFixed(2), pc = (n, d) => (d >= 20 ? (n / d * 100).toFixed(1) + '%' : '\u2014');
+  const C = { ae: ['errors/set', b.ae != null ? f2(b.ae / sp) : '\u2014'], sw: ['swings/set', f2(b.ta / sp)], ac: ['aces/set', f2(b.ac / sp)], se: ['serve err/set', f2(b.se / sp)], rec: ['rec. error %', pc(b.re, b.ra)], rps: ['receptions/set', b.ra > 0 ? f2(b.ra / sp) : '\u2014'] };
+  const pick = { OH: ['ae', 'ac', 'rec'], OPP: ['ae', 'sw', 'ac'], MB: ['ae', 'sw', 'ac'], S: ['ac', 'se', 'sw'], L: ['rec', 'rps', 'ac'] }[g] || ['ae', 'ac', 'se'];
+  return '<div class="srow2">' + pick.map((k) => '<div><b>' + C[k][1] + '</b><div class="tiny">' + C[k][0] + '</div></div>').join('') + '</div>';
+}
 function playerBlurb(tid, p) {
   // 1-2 short sentences: her most notable stat(s) vs her group + at most one short context note. Wording varies by player (stable hash).
   const g = dispGroup(p), P_ = plural_(g), S_ = SINGULAR[g] || 'player', fn = esc(p.fn || 'She');
@@ -445,9 +452,18 @@ function playerBlurb(tid, p) {
       'Solid rather than spectacular; her ' + lg(b) + ' leads the way (' + ord(b.q) + ' percentile).'], 1)
     : pick(['Below-average numbers for a ' + S_ + '.', 'Her numbers trail the typical ' + S_ + ' across the board.', 'Modest production so far for a ' + S_ + '.'], 1); }
   const tv = teamValPct(tid, p.i), rt = skillPct(tid, p.i), soq = p.so != null ? pctAmong(so, p.so) : null;
-  const s2 = rt != null && rt - tv >= 25 ? pick(['Big impact in a limited role.', 'Makes the most of her time on court.', 'Productive whenever she plays, in a smaller role.'], 2)
-    : rt != null && tv - rt >= 25 ? pick(['Valuable mainly for the size of her role.', 'Her value comes from volume more than efficiency.', 'A heavy workload drives her value.'], 2)
-    : soq != null && soq >= 90 ? pick(['Done against a top-10% schedule.', 'And she\u2019s done it against one of the toughest schedules in D1.', 'Numbers earned against elite competition.'], 2)
+  // second sentence: role contrast, else (sometimes) what holds her rating down, else (rarely) schedule context
+  const usedWeak = !top.length && !!weak;
+  const low = sc.filter((x) => x.q <= 40).sort((x, y) => x.q - y.q)[0];
+  let s2 = '';
+  if (rt != null && rt - tv >= 25) s2 = pick(['Big impact in a limited role.', 'Makes the most of her time on court.', 'Productive whenever she plays, in a smaller role.'], 2);
+  else if (rt != null && tv - rt >= 25) s2 = pick(['Valuable mainly for the size of her role.', 'Her value comes from volume more than efficiency.', 'A heavy workload drives her value.'], 2);
+  else if (rt != null && low && !usedWeak && hsh % 4 !== 3) s2 = pick([
+    'Holding her back: ' + lg(low) + ' (' + ord(low.q) + ' percentile).',
+    'The gap in her game is ' + SHORT[low.k] + ' (' + val(low) + '), ' + ord(low.q) + ' percentile among ' + P_ + '.',
+    'What keeps her rating down: ' + lg(low) + '.',
+    'Her ' + lg(low) + ' trails her other numbers (' + ord(low.q) + ' percentile).'], 3);
+  else if (hsh % 5 === 0) s2 = soq != null && soq >= 90 ? pick(['Done against a top-10% schedule.', 'And she\u2019s done it against one of the toughest schedules in D1.', 'Numbers earned against elite competition.'], 2)
     : soq != null && soq <= 10 ? pick(['Soft schedule (bottom 10%).', 'Context: one of the softest schedules in D1.', 'Worth noting: her opponents rank in the bottom 10%.'], 2) : '';
   return (s1 + ' ' + s2).trim();
 }
@@ -483,7 +499,7 @@ function playerSheet(tid, i) {
   const autoTxt = p.auto === 0 ? 'out' : p.auto >= p.full - 1e-9 ? 'in' : Math.round(p.auto * 100) + '%';
   const why = p.ov ? 'Your edit.' : p.flag === 'out' ? 'Assumed out: she did not play her team\u2019s last match.' : p.flag === 'part' ? 'Counted part-time in this lineup.' : '';
   const cell = (k, v) => '<div style="background:var(--card2);border-radius:12px;padding:10px;text-align:center"><b style="font-size:20px;font-variant-numeric:tabular-nums">' + v + '</b><div class="tiny">' + k + '</div></div>';
-  const grid = b ? '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0">' + cell('kills/set', b.kps.toFixed(2)) + cell('hitting', b.eff == null ? '—' : b.eff.toFixed(3).replace('0.', '.')) + cell('blocks/set', b.bps.toFixed(2)) + cell('digs/set', b.dps.toFixed(2)) + cell('assists/set', b.aps.toFixed(1)) + cell('sets', b.sp) + '</div>' : '<div class="note">No 2026 box score line.</div>';
+  const grid = b ? '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0">' + cell('kills/set', b.kps.toFixed(2)) + cell('hitting', b.eff == null ? '—' : b.eff.toFixed(3).replace('0.', '.')) + cell('blocks/set', b.bps.toFixed(2)) + cell('digs/set', b.dps.toFixed(2)) + cell('assists/set', b.aps.toFixed(1)) + cell('sets', b.sp) + '</div>' + statRow2(p) : '<div class="note">No 2026 box score line.</div>';
   openSheet('<div class="row" style="margin:6px 0 4px"><div class="av' + (isStar(tid, p) ? ' star' : '') + '" style="width:52px;height:52px;font-size:18px;background:' + col + ';color:' + ink + '">' + avTxt(p) + '</div><div class="grow"><h3 style="margin:0">' + esc(p.fn + ' ' + p.ln) + '</h3><div class="sub">' + esc(p.pos || '—') + ' · ' + esc(team(tid).name) + '</div>' + careerTxt(p) + (portalOf(tid, i) ? '<div class="ptag ' + (portalOf(tid, i).status === "committed" ? "pc" : "pe") + '">' + (portalOf(tid, i).status === "committed" ? "Committed to " + esc(portalOf(tid, i).to) : "In the transfer portal") + '</div>' : '') + '</div></div>' + '<div class="pr2 top"><div>' + pctPill(tid, p, true) + '<div class="tiny">team value</div></div><div>' + skPill(tid, p, true) + '<div class="tiny">rating</div></div></div>' +
     '<div class="blurb">' + playerBlurb(tid, p) + '</div>' + (why ? '<div class="note">' + why + '</div>' : '') + grid +
     '<div class="share"><i style="width:' + Math.min(p.e, 1.05) * 100 / 1.05 + '%;background:' + col + '"></i><em style="left:' + Math.min(p.full, 1.05) * 100 / 1.05 + '%"></em></div><div class="tiny" style="margin-bottom:12px">Sees action on about ' + Math.min(100, Math.round(p.full * 100)) + '% of points' + (Math.abs(p.e - p.full) > 0.05 ? ' \u00b7 set at ' + Math.min(100, Math.round(p.e * 100)) + '% for this match' : '') + '</div>' +
@@ -631,7 +647,7 @@ function fillBracket(el) {   // championship odds section (shown at the bottom o
 function fillAbout(el) {   // app / data info, at the very bottom of Betting
   if (!el) return;
   const nE = Object.keys(S.ov).length;
-  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612142031-mxoybff9') + '</div>' +
+  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612152218-mxpmg47v') + '</div>' +
     '<div class="note" style="text-align:center;margin-top:20px">Fair prices, no margin. Not betting advice.</div>';
 }
 

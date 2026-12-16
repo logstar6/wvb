@@ -379,3 +379,6 @@ html,body{overflow-x:hidden;max-width:100%}
 .pto2{width:80px;font-size:12px}
 .pago{width:22px;font-size:10.5px}
 .prow2 .cpct{width:34px}.prow2 .wpct{font-size:12px;min-width:30px}
+.srow2{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:-4px 0 12px}
+.srow2>div{background:var(--card2);border-radius:12px;padding:8px;text-align:center}
+.srow2 b{font-size:17px;font-variant-numeric:tabular-nums}
