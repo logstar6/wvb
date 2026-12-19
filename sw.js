@@ -1,4 +1,4 @@
-const V = '202612152218-mxpmg47v';
+const V = '202612182122-mxtuqt9y';
 const SHELL = ['./', 'index.html', 'styles.css?v=' + V, 'app.js?v=' + V, 'engine.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open('shell-' + V).then((c) => c.addAll(SHELL)).catch(() => {})); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== 'shell-' + V && k !== 'data' && k !== 'logos').map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

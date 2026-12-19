@@ -267,7 +267,12 @@ function renderPortal(v) {
     '<div class="card prow" style="margin-top:18px"><div class="grow"><div class="tiny">Last checked</div><b>' + agoTxt(P.checked) + '</b></div><button class="pref" id="pref"' + (busy ? ' disabled' : '') + '>' + (busy ? '<span class="spin" style="width:16px;height:16px;border-width:2px"></span> Checking…' : '\u21bb Check now') + '</button></div>';
   v.querySelectorAll('[data-t]').forEach((b) => b.addEventListener('click', () => playerSheet(+b.dataset.t, +b.dataset.j)));
   $('#pref').addEventListener('click', async () => {
-    try { await fetch(NTFY, { method: 'POST', body: 'run' }); } catch { toast('Could not reach the checker'); return; }
+    const sent = await (async () => {   // three ways to reach the checker; any one is enough
+      try { const r = await fetch(NTFY, { method: 'POST', body: 'run', cache: 'no-store' }); if (r.ok) return true; } catch {}
+      try { if (navigator.sendBeacon && navigator.sendBeacon(NTFY, 'run')) return true; } catch {}
+      try { await fetch(NTFY + '/publish?message=run', { mode: 'no-cors', cache: 'no-store' }); return true; } catch {}
+      return false; })();
+    if (!sent) { toast(navigator.onLine === false ? 'You\u2019re offline' : 'Could not reach the checker'); return; }
     S.portalReq = Date.now(); const before = P.checked; haptic(); toast('Check requested'); render();
     const t0 = Date.now(), poll = setInterval(async () => { await loadPortal(); if ((S.portal && S.portal.checked !== before) || Date.now() - t0 > 6 * 60e3) { clearInterval(poll); S.portalReq = 0; if (S.tab === 'portal') render(); if (S.portal.checked !== before) toast('Portal updated'); } }, 20000);
   });
@@ -602,6 +607,7 @@ function simBracket(N = 20000) {
   const byPos = new Map(g.map((x) => [x.pos, x])); const kids = new Map(); g.forEach((x) => { if (x.to) { if (!kids.has(x.to)) kids.set(x.to, {}); kids.get(x.to)[x.slot] = x.pos; } });
   const nudC = new Map();
   const counts = new Map(alive.map((id) => [id, [0, 0, 0, 0]]));   // reach F4, final, champion
+  const cnt = (id) => { if (!counts.has(id)) counts.set(id, [0, 0, 0, 0]); return counts.get(id); };   // decided rounds may involve teams no longer alive
   const th = new Float64Array(n), z = new Float64Array(n);
   function play(a, b, host, th) {
     const x0 = host === a ? 1 : host === b ? -1 : 0, base = x0 * mu[0] + team(a).r - team(b).r;
@@ -621,9 +627,9 @@ function simBracket(N = 20000) {
   for (let s = 0; s < N; s++) {
     for (let i = 0; i < n; i++) z[i] = gauss();
     for (let i = 0; i < n; i++) { let acc = mu[i]; for (let j = 0; j <= i; j++) acc += L[i * n + j] * z[j]; th[i] = acc; }
-    const q = [401, 402, 403, 404].map((p) => winner(p, th)); q.forEach((w) => counts.get(w)[0]++);
-    const f1 = play(q[0], q[1], null, th), f2 = play(q[2], q[3], null, th); counts.get(f1)[1]++; counts.get(f2)[1]++;
-    const ch = play(f1, f2, null, th); counts.get(ch)[2]++;
+    const q = [401, 402, 403, 404].map((p) => winner(p, th)); q.forEach((w) => cnt(w)[0]++);
+    const f1 = play(q[0], q[1], null, th), f2 = play(q[2], q[3], null, th); cnt(f1)[1]++; cnt(f2)[1]++;
+    const ch = play(f1, f2, null, th); cnt(ch)[2]++;
   }
   return alive.map((id) => ({ id, f4: counts.get(id)[0] / N, fin: counts.get(id)[1] / N, ch: counts.get(id)[2] / N })).sort((x, y) => y.ch - x.ch);
 }
@@ -647,7 +653,7 @@ function fillBracket(el) {   // championship odds section (shown at the bottom o
 function fillAbout(el) {   // app / data info, at the very bottom of Betting
   if (!el) return;
   const nE = Object.keys(S.ov).length;
-  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612152218-mxpmg47v') + '</div>' +
+  el.innerHTML = '<h2>About</h2><div class="list">' + kv('Results through', M.last_match) + kv('Data exported', M.exported.replace('T', ' ')) + kv('Model', 'state v' + M.state_version + ' · lineup-aware ratings') + kv('Teams', M.teams.length + ' D1') + kv('App version', '202612182122-mxtuqt9y') + '</div>' +
     '<div class="note" style="text-align:center;margin-top:20px">Fair prices, no margin. Not betting advice.</div>';
 }
 
